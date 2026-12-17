@@ -1,0 +1,113 @@
+# News blackout windows, America/New_York. New entries are rejected inside a window.
+# Sources (checked 2026-12-16): BLS CPI + Employment Situation release schedules (bls.gov/schedule),
+# FOMC 2027 tentative schedule (federalreserve.gov press release 2025-09-05; statement 2:00 PM ET, presser 2:30).
+# CPI/NFP at 8:30 AM ET fall before the default 9:30 entry window; kept for any ETH strategy.
+# TODO (Scout): add PPI, retail sales, GDP, PCE, ISM, JOLTS, Fed-chair speeches, CME early-close days.
+
+[[window]]
+date = "2027-01-08"
+start = "08:25"
+end = "08:45"
+label = "NFP (Dec 2026)"
+[[window]]
+date = "2027-01-13"
+start = "08:25"
+end = "08:45"
+label = "CPI (Dec 2026)"
+[[window]]
+date = "2027-01-27"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-02-05"
+start = "08:25"
+end = "08:45"
+label = "NFP (Jan 2027)"
+[[window]]
+date = "2027-02-11"
+start = "08:25"
+end = "08:45"
+label = "CPI (Jan 2027)"
+[[window]]
+date = "2027-03-05"
+start = "08:25"
+end = "08:45"
+label = "NFP (Feb 2027)"
+[[window]]
+date = "2027-03-10"
+start = "08:25"
+end = "08:45"
+label = "CPI (Feb 2027)"
+[[window]]
+date = "2027-03-17"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-04-02"
+start = "08:25"
+end = "08:45"
+label = "NFP (Mar 2027)"
+[[window]]
+date = "2027-04-13"
+start = "08:25"
+end = "08:45"
+label = "CPI (Mar 2027)"
+[[window]]
+date = "2027-04-28"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-05-07"
+start = "08:25"
+end = "08:45"
+label = "NFP (Apr 2027)"
+[[window]]
+date = "2027-05-12"
+start = "08:25"
+end = "08:45"
+label = "CPI (Apr 2027)"
+[[window]]
+date = "2027-06-04"
+start = "08:25"
+end = "08:45"
+label = "NFP (May 2027)"
+[[window]]
+date = "2027-06-09"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-06-10"
+start = "08:25"
+end = "08:45"
+label = "CPI (May 2027)"
+[[window]]
+date = "2027-07-28"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-09-15"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-10-27"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+[[window]]
+date = "2027-12-08"
+start = "13:55"
+end = "14:45"
+label = "FOMC statement + presser"
+
+# Example recurring window (disabled):
+# [[recurring]]
+# weekdays = [0, 1, 2, 3, 4]
+# start = "09:30"
+# end = "09:32"
+# label = "opening print"
