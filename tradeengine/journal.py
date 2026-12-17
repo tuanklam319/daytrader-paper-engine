@@ -25,7 +25,30 @@ CREATE TABLE IF NOT EXISTS risk_events(
 CREATE TABLE IF NOT EXISTS equity(
   id INTEGER PRIMARY KEY, ts TEXT, trading_day TEXT, balance REAL, hwm REAL, threshold REAL, event TEXT);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS prop_accounts(
+  id INTEGER PRIMARY KEY,
+  firm_name TEXT NOT NULL,
+  account_label TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'follower',
+  stage TEXT NOT NULL DEFAULT 'paper',
+  bridge TEXT NOT NULL DEFAULT 'sim',
+  account_size REAL NOT NULL DEFAULT 50000.0,
+  dd_limit REAL NOT NULL DEFAULT 2000.0,
+  daily_loss_limit REAL NOT NULL DEFAULT 1000.0,
+  consistency_rule TEXT DEFAULT '',
+  external_account_id TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'planned',
+  notes TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 """
+
+PROP_ACCOUNT_FIELDS = {
+    "firm_name", "account_label", "role", "stage", "bridge",
+    "account_size", "dd_limit", "daily_loss_limit", "consistency_rule",
+    "external_account_id", "status", "notes",
+}
 
 
 def utcnow_iso():
@@ -103,3 +126,37 @@ class Journal:
             self.db.execute("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                             (key, json.dumps(value)))
             self.db.commit()
+
+    # --- prop firm accounts (metadata & connection plan only)
+    def list_prop_accounts(self) -> list[dict]:
+        return self.q(
+            "SELECT * FROM prop_accounts ORDER BY CASE role WHEN 'lead' THEN 0 ELSE 1 END, id ASC"
+        )
+
+    def get_prop_account(self, account_id: int) -> dict | None:
+        rows = self.q("SELECT * FROM prop_accounts WHERE id=?", (account_id,))
+        return rows[0] if rows else None
+
+    def create_prop_account(self, data: dict) -> dict:
+        now = utcnow_iso()
+        row = {k: v for k, v in data.items() if k in PROP_ACCOUNT_FIELDS}
+        row["created_at"] = now
+        row["updated_at"] = now
+        aid = self._ins("prop_accounts", row)
+        return self.get_prop_account(aid)
+
+    def update_prop_account(self, account_id: int, updates: dict) -> dict | None:
+        existing = self.get_prop_account(account_id)
+        if not existing:
+            return None
+        row = {k: v for k, v in updates.items() if k in PROP_ACCOUNT_FIELDS and v is not None}
+        if row:
+            row["updated_at"] = utcnow_iso()
+            self._upd("prop_accounts", account_id, row)
+        return self.get_prop_account(account_id)
+
+    def delete_prop_account(self, account_id: int) -> bool:
+        with self.lock:
+            cur = self.db.execute("DELETE FROM prop_accounts WHERE id=?", (account_id,))
+            self.db.commit()
+            return cur.rowcount > 0

@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day Trader — Paper Trading &amp; Prop Accounts</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #172033;
+    --border: #1f2937;
+    --border-strong: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.14);
+    --red: #ef4444;
+    --red-soft: rgba(239, 68, 68, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.15);
+    --blue: #3b82f6;
+    --blue-soft: rgba(59, 130, 246, 0.15);
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .brand-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .paper-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--green-soft);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    text-transform: uppercase;
+  }
+  .meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .health-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+  .health-dot.err {
+    background: var(--red);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+  }
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Buttons */
+  button, .btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover, .btn:hover { background: #1e293b; border-color: #475569; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #2563eb; border-color: #2563eb; }
+  .btn-unlocked {
+    background: var(--green-soft);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #34d399;
+  }
+  .btn-danger {
+    background: var(--red-soft);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #f87171;
+  }
+  .btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
+  .btn-sm { padding: 5px 9px; font-size: 12px; }
+
+  /* Alert banner */
+  .alert-banner {
+    display: none;
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    background: var(--red-soft);
+    color: #fca5a5;
+  }
+  .alert-banner.show { display: block; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .kpi-value {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-sub {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .pos { color: #34d399; }
+  .neg { color: #f87171; }
+  .neu { color: var(--muted); }
+
+  /* Progress bar */
+  .bar-track {
+    width: 100%;
+    height: 7px;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--green);
+    transition: width 0.3s ease;
+  }
+  .bar-fill.warn { background: var(--amber); }
+  .bar-fill.danger { background: var(--red); }
+
+  /* Equity Curve */
+  .chart-card {
+    margin-bottom: 20px;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+  .chart-box {
+    position: relative;
+    width: 100%;
+    min-height: 220px;
+  }
+  .chart-box svg {
+    width: 100%;
+    height: 230px;
+    display: block;
+  }
+  .chart-empty-badge {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .chart-empty-badge div {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid var(--border-strong);
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    max-width: 90%;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+  .tab-btn {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 10px 14px;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .tab-btn:hover { background: transparent; color: var(--text); }
+  .tab-btn.active {
+    color: var(--text);
+    border-bottom-color: var(--blue);
+  }
+  .tab-count {
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Tables */
+  .section-stack { display: flex; flex-direction: column; gap: 16px; }
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 10px;
+    border-bottom: 1px solid rgba(31, 41, 55, 0.7);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  .empty-state {
+    padding: 22px 12px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .b-green { background: var(--green-soft); color: #34d399; }
+  .b-red { background: var(--red-soft); color: #f87171; }
+  .b-amber { background: var(--amber-soft); color: #fbbf24; }
+  .b-blue { background: var(--blue-soft); color: #60a5fa; }
+  .b-gray { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; }
+
+  /* Prop Accounts */
+  .safety-note {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+  .safety-note strong { color: #34d399; }
+
+  .accounts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .acc-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .acc-card.system {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.06), var(--surface) 45%);
+  }
+  .acc-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .acc-firm { font-size: 15px; font-weight: 700; }
+  .acc-label { font-size: 12px; color: var(--muted); }
+  .acc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .acc-specs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .acc-specs div span { display: block; color: var(--dim); font-size: 11px; }
+  .acc-specs div strong { font-family: var(--mono); font-weight: 600; color: var(--text); }
+  .acc-notes { font-size: 12px; color: var(--muted); }
+  .acc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Presets & Form */
+  .presets-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 820px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  input, select, textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--blue);
+  }
+  .hint { font-size: 11px; color: var(--dim); }
+
+  /* Modal */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.78);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    max-width: 420px;
+    width: 100%;
+    padding: 20px;
+  }
+  .modal h3 { margin: 0 0 8px; font-size: 16px; }
+  .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-row">
+        <h1>Day Trader — Paper Trading &amp; Prop Accounts</h1>
+        <span class="paper-pill" id="modePill">PAPER ONLY · NO LIVE ORDERS</span>
+      </div>
+      <div class="meta-line">
+        <span><span class="health-dot" id="healthDot"></span><span id="healthText">Connecting…</span></span>
+        <span>Updated: <strong id="updatedAt" class="num">—</strong></span>
+        <span>Auto-refresh: <strong id="refreshCountdown" class="num">30s</strong></span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="refreshBtn">Refresh</button>
+      <button type="button" id="adminBtn">Admin Unlock</button>
+    </div>
+  </header>
+
+  <div class="alert-banner" id="errorBanner"></div>
+
+  <!-- Top KPI Cards -->
+  <section class="kpi-grid">
+    <div class="card">
+      <div class="kpi-label">
+        <span>Simulated Balance</span>
+        <span class="badge b-blue" id="brokerBadge">SIM</span>
+      </div>
+      <div class="kpi-value" id="kpiBalance">$50,000.00</div>
+      <div class="kpi-sub">
+        <span id="kpiNetPnl" class="num neu">$0.00 (0.00%)</span>
+        <span id="kpiOpenPnl" class="num neu"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-label">
+        <span>Trailing Drawdown Buffer</span>
+        <span class="num" id="kpiDdPct">100%</span>
+      </div>
+      <div class="kpi-value" id="kpiDdBuffer">$2,000.00</div>
+      <div class="bar-track"><div class="bar-fill" id="ddBar" style="width:100%"></div></div>
+      <div class="kpi-sub">
+        <span>Floor: <strong id="kpiFloor" class="num">$48,000.00</strong></span>
+        <span>HWM: <strong id="kpiHwm" class="num">$50,000.00</strong></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-label">
+        <span>Today's P&amp;L</span>
+        <span class="badge b-green" id="dayStatusBadge">OPEN</span>
+      </div>
+      <div class="kpi-value" id="kpiDailyPnl">$0.00</div>
+      <div class="kpi-sub">
+        <span>Trades: <strong id="kpiTradesToday" class="num">0 / 6</strong></span>
+        <span id="kpiDailyLimits">Stop -$600 · Firm -$1,000</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-label">
+        <span>Performance</span>
+        <span class="num" id="kpiTotalTrades">0 trades</span>
+      </div>
+      <div class="kpi-value" id="kpiWinRate">—</div>
+      <div class="kpi-sub" id="kpiPerfSub">
+        <span>Waiting for first closed paper trade</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Equity Curve -->
+  <section class="card chart-card">
+    <div class="card-head">
+      <h2 class="card-title">Paper Equity Curve</h2>
+      <div class="legend">
+        <span><i class="swatch" style="background:#3b82f6"></i>Equity</span>
+        <span><i class="swatch" style="background:#10b981"></i>$53,000 Eval Target</span>
+        <span><i class="swatch" style="background:#64748b"></i>$50,000 Start</span>
+        <span><i class="swatch" style="background:#ef4444"></i>Drawdown Floor</span>
+      </div>
+    </div>
+    <div class="chart-box" id="equityChartBox">
+      <svg id="equitySvg" viewBox="0 0 900 230" preserveAspectRatio="none"></svg>
+      <div class="chart-empty-badge" id="chartEmpty" style="display:none">
+        <div>No closed paper trades yet. Your equity curve will plot automatically after the first completed trade.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tabs -->
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="journey">
+      Trade Journey <span class="tab-count" id="tabTradesCount">0</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="accounts">
+      Prop Firm Accounts <span class="tab-count" id="tabAccountsCount">0</span>
+    </button>
+  </nav>
+
+  <!-- Tab 1: Trade Journey -->
+  <section class="tab-panel active" id="panel-journey">
+    <div class="section-stack">
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Open Positions</h3>
+          <span class="badge b-gray" id="openPosCount">0 open</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th><th>Side</th><th>Qty</th><th>Entry</th><th>Mark</th>
+                <th>Stop</th><th>Target</th><th>Open P&amp;L</th><th>Strategy</th>
+              </tr>
+            </thead>
+            <tbody id="openPosBody">
+              <tr><td colspan="9" class="empty-state">No open positions right now.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Closed Trade Log</h3>
+          <a class="btn btn-sm" href="/api/trades.csv" download="daytrader-paper-trades.csv">Download CSV</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Exit Time (ET)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Qty</th>
+                <th>Entry</th><th>Exit</th><th>Reason</th><th>Net P&amp;L</th><th>R</th>
+              </tr>
+            </thead>
+            <tbody id="tradesBody">
+              <tr><td colspan="10" class="empty-state">No closed paper trades yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Recent TradingView Signals</h3>
+          <span class="muted" style="font-size:12px;color:var(--muted)">Latest 50 webhook alerts</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Received (ET)</th><th>Strategy</th><th>Symbol</th><th>Action</th>
+                <th>Qty</th><th>Entry / Stop / Target</th><th>Status</th><th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="signalsBody">
+              <tr><td colspan="8" class="empty-state">No TradingView webhook signals received yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Prop Firm Accounts -->
+  <section class="tab-panel" id="panel-accounts">
+    <div class="safety-note">
+      <strong>Paper-Only Safety Lock:</strong> This engine is locked to simulated paper execution.
+      Adding prop firm accounts here saves your connection plan and risk rules for when you are ready —
+      it <strong>cannot</strong> route live orders or touch real money until you explicitly enable a broker bridge later.
+    </div>
+
+    <div class="accounts-grid" id="accountsGrid"></div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3 class="card-title" id="formTitle">+ Add Prop Firm Account</h3>
+        <span class="badge b-gray" id="formAuthHint">Unlock Admin to save</span>
+      </div>
+
+      <div class="presets-row">
+        <button type="button" class="btn-sm" data-preset="mffu">Preset: MyFundedFutures Builder 50K</button>
+        <button type="button" class="btn-sm" data-preset="fundednext">Preset: FundedNext Flex 50K</button>
+        <button type="button" class="btn-sm" data-preset="lucid">Preset: LucidFlex 50K</button>
+        <button type="button" class="btn-sm" data-preset="custom">Custom</button>
+      </div>
+
+      <form id="accountForm">
+        <input type="hidden" id="editAccountId" value="">
+        <div class="form-grid">
+          <div class="field">
+            <label for="fFirm">Prop Firm Name</label>
+            <input id="fFirm" required placeholder="e.g. MyFundedFutures">
+          </div>
+          <div class="field">
+            <label for="fLabel">Account Label</label>
+            <input id="fLabel" required placeholder="e.g. Builder 50K #1">
+          </div>
+          <div class="field">
+            <label for="fRole">Role</label>
+            <select id="fRole">
+              <option value="lead">Lead (Primary Signal)</option>
+              <option value="follower" selected>Follower (Copy Trade)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fStage">Stage</label>
+            <select id="fStage">
+              <option value="paper">Paper</option>
+              <option value="eval">Evaluation</option>
+              <option value="funded">Funded</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fBridge">Execution Bridge</label>
+            <select id="fBridge">
+              <option value="sim">Sim (Paper Only)</option>
+              <option value="crosstrade">CrossTrade (→ Tradovate)</option>
+              <option value="pickmytrade">PickMyTrade</option>
+              <option value="tradesyncer">Tradesyncer (Copier)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fStatus">Status</label>
+            <select id="fStatus">
+              <option value="planned">Planned</option>
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fSize">Account Size ($)</label>
+            <input id="fSize" type="number" step="100" value="50000" required>
+          </div>
+          <div class="field">
+            <label for="fDd">Trailing DD Limit ($)</label>
+            <input id="fDd" type="number" step="50" value="2000" required>
+          </div>
+          <div class="field">
+            <label for="fDll">Daily Loss Limit ($)</label>
+            <input id="fDll" type="number" step="50" value="1000" required>
+          </div>
+          <div class="field">
+            <label for="fConsistency">Consistency Rule</label>
+            <input id="fConsistency" placeholder="e.g. 50% funded / 40% eval">
+          </div>
+          <div class="field">
+            <label for="fExtId">External Account ID (optional)</label>
+            <input id="fExtId" placeholder="Account label only">
+            <span class="hint">Label or account number only — never enter passwords or API keys.</span>
+          </div>
+          <div class="field full">
+            <label for="fNotes">Notes</label>
+            <textarea id="fNotes" rows="2" placeholder="Connection plan, copier settings, or payout notes..."></textarea>
+          </div>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+          <button type="submit" class="btn-primary" id="saveAccountBtn">Save Account Plan</button>
+          <button type="button" id="cancelEditBtn" style="display:none">Cancel Edit</button>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+
+<!-- Admin Unlock Modal -->
+<div class="modal-backdrop" id="adminModal">
+  <div class="modal">
+    <h3>Admin Unlock</h3>
+    <p>Enter your engine <code>ADMIN_TOKEN</code> to add, edit, or remove prop firm accounts. It stays only in this browser tab's session storage.</p>
+    <div class="field">
+      <label for="adminTokenInput">Admin Token</label>
+      <input id="adminTokenInput" type="password" autocomplete="off" placeholder="Paste ADMIN_TOKEN">
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="closeModalBtn">Cancel</button>
+      <button type="button" class="btn-primary" id="confirmAdminBtn">Unlock</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const PRESETS = {
+    mffu: {
+      firm_name: "MyFundedFutures",
+      account_label: "Builder 50K",
+      role: "lead",
+      stage: "eval",
+      bridge: "crosstrade",
+      account_size: 50000,
+      dd_limit: 2000,
+      daily_loss_limit: 1000,
+      consistency_rule: "50% funded",
+      status: "planned",
+      notes: "Lead account via CrossTrade -> Tradovate. $2,000 EOD trailing drawdown, $1,000 daily loss limit."
+    },
+    fundednext: {
+      firm_name: "FundedNext Futures",
+      account_label: "Flex 50K",
+      role: "follower",
+      stage: "eval",
+      bridge: "tradesyncer",
+      account_size: 50000,
+      dd_limit: 1500,
+      daily_loss_limit: 1000,
+      consistency_rule: "$1,000 best-day",
+      status: "planned",
+      notes: "Follower account synced via Tradesyncer. $1,500 EOD drawdown, $1,000 best-day cap."
+    },
+    lucid: {
+      firm_name: "Lucid Trading",
+      account_label: "LucidFlex 50K",
+      role: "follower",
+      stage: "eval",
+      bridge: "tradesyncer",
+      account_size: 50000,
+      dd_limit: 2000,
+      daily_loss_limit: 0,
+      consistency_rule: "40% eval",
+      status: "planned",
+      notes: "Follower account synced via Tradesyncer. $2,000 EOD drawdown, 40% eval consistency rule."
+    },
+    custom: {
+      firm_name: "",
+      account_label: "",
+      role: "follower",
+      stage: "paper",
+      bridge: "sim",
+      account_size: 50000,
+      dd_limit: 2000,
+      daily_loss_limit: 1000,
+      consistency_rule: "",
+      status: "planned",
+      notes: ""
+    }
+  };
+
+  let lastData = null;
+  let countdown = 30;
+  const $ = (id) => document.getElementById(id);
+
+  function esc(s) {
+    if (s === null || s === undefined) return "";
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function fmtMoney(n, signed = false) {
+    if (n === null || n === undefined || Number.isNaN(Number(n))) return "—";
+    const v = Number(n);
+    const abs = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (v < 0) return "-$" + abs;
+    if (signed && v > 0) return "+$" + abs;
+    return "$" + abs;
+  }
+
+  function fmtPrice(n) {
+    if (n === null || n === undefined || n === "") return "—";
+    return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtEt(isoStr) {
+    if (!isoStr || isoStr === "Start") return "—";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return isoStr;
+    return d.toLocaleString("en-US", {
+      timeZone: "America/New_York",
+      month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hour12: true
+    });
+  }
+
+  function pnlClass(n) {
+    const v = Number(n || 0);
+    return v > 0 ? "pos" : v < 0 ? "neg" : "neu";
+  }
+
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+  }
+
+  function getAdminToken() {
+    return sessionStorage.getItem("dt_admin_token") || "";
+  }
+
+  function syncAdminUi() {
+    const unlocked = Boolean(getAdminToken());
+    const btn = $("adminBtn");
+    btn.textContent = unlocked ? "Admin Unlocked (Lock)" : "Admin Unlock";
+    btn.className = unlocked ? "btn-unlocked" : "";
+    const hint = $("formAuthHint");
+    hint.textContent = unlocked ? "Admin Unlocked" : "Unlock Admin to save";
+    hint.className = unlocked ? "badge b-green" : "badge b-gray";
+    if (lastData) renderAccounts(lastData);
+  }
+
+  function openAdminModal() {
+    $("adminTokenInput").value = "";
+    $("adminModal").classList.add("open");
+    setTimeout(() => $("adminTokenInput").focus(), 40);
+  }
+
+  function closeAdminModal() {
+    $("adminModal").classList.remove("open");
+  }
+
+  function renderChart(data) {
+    const svg = $("equitySvg");
+    const emptyBadge = $("chartEmpty");
+    const curve = data.equity_curve || [];
+    const acc = data.account;
+    const startBal = acc.start_balance || 50000;
+    const targetBal = acc.eval_target || (startBal + 3000);
+    const floorBal = acc.threshold || (startBal - 2000);
+
+    const W = 900, H = 230;
+    const padL = 68, padR = 20, padT = 18, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const vals = curve.map(p => Number(p.balance)).concat([startBal, targetBal, floorBal]);
+    const minV = Math.min(...vals) - 300;
+    const maxV = Math.max(...vals) + 300;
+    const span = Math.max(maxV - minV, 1000);
+
+    const yOf = (v) => padT + ((maxV - v) / span) * plotH;
+    const xOf = (i, n) => n <= 1 ? padL : padL + (i / (n - 1)) * plotW;
+
+    let html = "";
+    // Horizontal reference lines
+    const refs = [
+      { v: targetBal, color: "#10b981", dash: "5,5", label: "$" + Math.round(targetBal / 1000) + "k Target" },
+      { v: startBal,  color: "#64748b", dash: "3,4", label: "$" + Math.round(startBal / 1000) + "k Start" },
+      { v: floorBal,  color: "#ef4444", dash: "5,5", label: "$" + (floorBal / 1000).toFixed(1) + "k Floor" },
+    ];
+    for (const r of refs) {
+      const y = yOf(r.v).toFixed(1);
+      html += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y +
+              '" stroke="' + r.color + '" stroke-width="1.2" stroke-dasharray="' + r.dash + '" opacity="0.75"/>';
+      html += '<text x="' + (padL - 8) + '" y="' + (Number(y) + 4) +
+              '" text-anchor="end" fill="' + r.color + '" font-size="11" font-family="ui-monospace,monospace">' +
+              esc(r.label) + '</text>';
+    }
+
+    if (curve.length <= 1) {
+      emptyBadge.style.display = "flex";
+      const y0 = yOf(startBal).toFixed(1);
+      html += '<circle cx="' + padL + '" cy="' + y0 + '" r="4.5" fill="#3b82f6" stroke="#0b1120" stroke-width="2"/>';
+    } else {
+      emptyBadge.style.display = "none";
+      const pts = curve.map((p, i) => ({ x: xOf(i, curve.length), y: yOf(Number(p.balance)), p }));
+      const linePath = pts.map((pt, i) => (i === 0 ? "M" : "L") + pt.x.toFixed(1) + " " + pt.y.toFixed(1)).join(" ");
+      const areaPath = linePath + " L" + pts[pts.length - 1].x.toFixed(1) + " " + (H - padB) +
+                       " L" + pts[0].x.toFixed(1) + " " + (H - padB) + " Z";
+      html += '<defs><linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">' +
+              '<stop offset="0%" stop-color="#3b82f6" stop-opacity="0.32"/>' +
+              '<stop offset="100%" stop-color="#3b82f6" stop-opacity="0.01"/></linearGradient></defs>';
+      html += '<path d="' + areaPath + '" fill="url(#eqGrad)"/>';
+      html += '<path d="' + linePath + '" fill="none" stroke="#3b82f6" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      for (const pt of pts) {
+        const tip = fmtMoney(pt.p.balance) + (pt.p.pnl ? " (" + fmtMoney(pt.p.pnl, true) + ")" : "");
+        html += '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) +
+                '" r="3.5" fill="#60a5fa" stroke="#0b1120" stroke-width="1.5"><title>' + esc(tip) + '</title></circle>';
+      }
+    }
+    svg.innerHTML = html;
+  }
+
+  function renderDashboard(data) {
+    lastData = data;
+    const acc = data.account;
+    const m = data.metrics;
+    const mode = data.mode;
+
+    $("healthDot").className = "health-dot";
+    $("healthText").textContent = "Engine Online · " + (mode.broker || "sim").toUpperCase();
+    $("updatedAt").textContent = data.now_et || "—";
+    $("brokerBadge").textContent = (mode.broker || "sim").toUpperCase();
+    $("modePill").textContent = mode.paper_only ? "PAPER ONLY · NO LIVE ORDERS" : "LIVE MODE";
+
+    // Card 1: Balance & Net P&L
+    $("kpiBalance").textContent = fmtMoney(acc.equity);
+    const netEl = $("kpiNetPnl");
+    netEl.textContent = fmtMoney(m.net_pnl, true) + " (" + (m.net_pnl_pct >= 0 ? "+" : "") + m.net_pnl_pct.toFixed(2) + "%) vs " + fmtMoney(acc.start_balance);
+    netEl.className = "num " + pnlClass(m.net_pnl);
+    const openEl = $("kpiOpenPnl");
+    openEl.textContent = acc.open_pnl ? "Open: " + fmtMoney(acc.open_pnl, true) : "";
+    openEl.className = "num " + pnlClass(acc.open_pnl);
+
+    // Card 2: Drawdown Buffer
+    $("kpiDdBuffer").textContent = fmtMoney(acc.dd_buffer);
+    const ddPct = acc.dd_limit > 0 ? Math.max(0, Math.min(100, (acc.dd_buffer / acc.dd_limit) * 100)) : 100;
+    $("kpiDdPct").textContent = Math.round(ddPct) + "% left";
+    const bar = $("ddBar");
+    bar.style.width = ddPct.toFixed(1) + "%";
+    bar.className = "bar-fill" + (ddPct < 30 ? " danger" : ddPct < 60 ? " warn" : "");
+    $("kpiFloor").textContent = fmtMoney(acc.threshold);
+    $("kpiHwm").textContent = fmtMoney(acc.hwm);
+
+    // Card 3: Today's P&L
+    const dpEl = $("kpiDailyPnl");
+    dpEl.textContent = fmtMoney(acc.daily_pnl, true);
+    dpEl.className = "kpi-value " + pnlClass(acc.daily_pnl);
+    $("kpiTradesToday").textContent = acc.trades_today + " / " + acc.max_trades_per_day;
+    $("kpiDailyLimits").textContent = "Stop -" + fmtMoney(acc.internal_daily_stop) + " · Firm -" + fmtMoney(acc.firm_daily_limit);
+    const dayBadge = $("dayStatusBadge");
+    if (acc.blown) {
+      dayBadge.textContent = "BLOWN";
+      dayBadge.className = "badge b-red";
+    } else if (acc.killed) {
+      dayBadge.textContent = "KILLED";
+      dayBadge.className = "badge b-red";
+    } else if (acc.day_lock) {
+      dayBadge.textContent = "DAY LOCKED";
+      dayBadge.className = "badge b-amber";
+    } else {
+      dayBadge.textContent = "ACTIVE";
+      dayBadge.className = "badge b-green";
+    }
+
+    // Card 4: Performance
+    $("kpiTotalTrades").textContent = m.total_trades + (m.total_trades === 1 ? " trade" : " trades");
+    if (m.total_trades === 0) {
+      $("kpiWinRate").textContent = "—";
+      $("kpiPerfSub").innerHTML = "<span>Waiting for first closed paper trade</span>";
+    } else {
+      $("kpiWinRate").textContent = m.win_rate.toFixed(1) + "% Win";
+      const pf = m.profit_factor !== null ? m.profit_factor.toFixed(2) : (m.gross_win > 0 ? "∞" : "0.00");
+      const avgR = m.avg_r !== null ? (m.avg_r >= 0 ? "+" : "") + m.avg_r.toFixed(2) + "R" : "—";
+      $("kpiPerfSub").innerHTML =
+        '<span>PF: <strong class="num">' + esc(pf) + '</strong></span>' +
+        '<span>Avg R: <strong class="num">' + esc(avgR) + '</strong></span>' +
+        '<span>W/L: <strong class="num">' + m.wins + '/' + m.losses + '</strong></span>';
+    }
+
+    renderChart(data);
+
+    // Tab counts
+    $("tabTradesCount").textContent = String(m.total_trades);
+    $("tabAccountsCount").textContent = String((data.prop_accounts || []).length + 1);
+
+    // Open Positions
+    const pos = data.open_positions || [];
+    $("openPosCount").textContent = pos.length + " open";
+    if (!pos.length) {
+      $("openPosBody").innerHTML = '<tr><td colspan="9" class="empty-state">No open positions right now.</td></tr>';
+    } else {
+      $("openPosBody").innerHTML = pos.map(p => (
+        '<tr>' +
+          '<td><strong>' + esc(p.symbol) + '</strong></td>' +
+          '<td><span class="badge ' + (p.direction > 0 ? 'b-green' : 'b-red') + '">' + esc(p.direction_label) + '</span></td>' +
+          '<td class="num">' + esc(p.qty) + '</td>' +
+          '<td class="num">' + fmtPrice(p.entry_price) + '</td>' +
+          '<td class="num">' + fmtPrice(p.mark) + '</td>' +
+          '<td class="num">' + fmtPrice(p.stop) + '</td>' +
+          '<td class="num">' + fmtPrice(p.target) + '</td>' +
+          '<td class="num ' + pnlClass(p.unrealized_pnl) + '">' + fmtMoney(p.unrealized_pnl, true) + '</td>' +
+          '<td>' + esc(p.strategy_id) + '</td>' +
+        '</tr>'
+      )).join("");
+    }
+
+    // Closed Trades
+    const trades = data.trades || [];
+    if (!trades.length) {
+      $("tradesBody").innerHTML = '<tr><td colspan="10" class="empty-state">No closed paper trades yet.</td></tr>';
+    } else {
+      $("tradesBody").innerHTML = trades.map(t => (
+        '<tr>' +
+          '<td class="num">' + esc(fmtEt(t.exit_ts)) + '</td>' +
+          '<td>' + esc(t.strategy_id) + '</td>' +
+          '<td><strong>' + esc(t.symbol) + '</strong></td>' +
+          '<td><span class="badge ' + (t.direction === 'long' ? 'b-green' : 'b-red') + '">' + esc(t.direction) + '</span></td>' +
+          '<td class="num">' + esc(t.qty) + '</td>' +
+          '<td class="num">' + fmtPrice(t.entry_price) + '</td>' +
+          '<td class="num">' + fmtPrice(t.exit_price) + '</td>' +
+          '<td>' + esc(t.exit_reason || "—") + '</td>' +
+          '<td class="num ' + pnlClass(t.net_pnl) + '"><strong>' + fmtMoney(t.net_pnl, true) + '</strong></td>' +
+          '<td class="num ' + pnlClass(t.r_multiple) + '">' + (t.r_multiple !== null && t.r_multiple !== undefined ? (t.r_multiple >= 0 ? "+" : "") + Number(t.r_multiple).toFixed(2) + "R" : "—") + '</td>' +
+        '</tr>'
+      )).join("");
+    }
+
+    // Signals
+    const sigs = data.signals || [];
+    if (!sigs.length) {
+      $("signalsBody").innerHTML = '<tr><td colspan="8" class="empty-state">No TradingView webhook signals received yet.</td></tr>';
+    } else {
+      $("signalsBody").innerHTML = sigs.map(s => {
+        const st = String(s.status || "");
+        const cls = st === "accepted" ? "b-green" : st.startsWith("rejected") ? "b-red" : "b-gray";
+        const px = [fmtPrice(s.entry), fmtPrice(s.stop), fmtPrice(s.target)].join(" / ");
+        return '<tr>' +
+          '<td class="num">' + esc(fmtEt(s.received_at)) + '</td>' +
+          '<td>' + esc(s.strategy_id) + '</td>' +
+          '<td><strong>' + esc(s.symbol) + '</strong></td>' +
+          '<td>' + esc(s.action) + '</td>' +
+          '<td class="num">' + esc(s.qty ?? "—") + '</td>' +
+          '<td class="num">' + esc(px) + '</td>' +
+          '<td><span class="badge ' + cls + '">' + esc(st) + '</span></td>' +
+          '<td>' + esc(s.reason || "—") + '</td>' +
+        '</tr>';
+      }).join("");
+    }
+
+    renderAccounts(data);
+  }
+
+  function renderAccounts(data) {
+    const unlocked = Boolean(getAdminToken());
+    const acc = data.account;
+    const saved = data.prop_accounts || [];
+
+    const systemCard =
+      '<div class="acc-card system">' +
+        '<div class="acc-top">' +
+          '<div><div class="acc-firm">SimBroker Paper Engine</div><div class="acc-label">Built-in Lead Simulator (System)</div></div>' +
+          '<span class="badge b-green">ACTIVE · PAPER</span>' +
+        '</div>' +
+        '<div class="acc-pills">' +
+          '<span class="badge b-blue">Lead</span>' +
+          '<span class="badge b-gray">Bridge: Sim</span>' +
+          '<span class="badge b-gray">No Real Money</span>' +
+        '</div>' +
+        '<div class="acc-specs">' +
+          '<div><span>Balance</span><strong>' + fmtMoney(acc.balance) + '</strong></div>' +
+          '<div><span>Trailing DD Limit</span><strong>' + fmtMoney(acc.dd_limit) + '</strong></div>' +
+          '<div><span>Internal Daily Stop</span><strong>' + fmtMoney(acc.internal_daily_stop) + '</strong></div>' +
+          '<div><span>Firm Daily Limit</span><strong>' + fmtMoney(acc.firm_daily_limit) + '</strong></div>' +
+        '</div>' +
+        '<div class="acc-notes">Always-on simulated lead account receiving TradingView V3c signals and tracking your paper trading journey.</div>' +
+      '</div>';
+
+    const savedCards = saved.map(a => {
+      const statusCls = a.status === "active" ? "b-green" : a.status === "paused" ? "b-amber" : "b-gray";
+      const roleCls = a.role === "lead" ? "b-blue" : "b-gray";
+      const nextStatus = a.status === "paused" ? "planned" : "paused";
+      const toggleLabel = a.status === "paused" ? "Resume" : "Pause";
+      return '<div class="acc-card">' +
+        '<div class="acc-top">' +
+          '<div><div class="acc-firm">' + esc(a.firm_name) + '</div><div class="acc-label">' + esc(a.account_label) + '</div></div>' +
+          '<span class="badge ' + statusCls + '">' + esc(a.status) + '</span>' +
+        '</div>' +
+        '<div class="acc-pills">' +
+          '<span class="badge ' + roleCls + '">' + esc(a.role) + '</span>' +
+          '<span class="badge b-gray">Stage: ' + esc(a.stage) + '</span>' +
+          '<span class="badge b-gray">Bridge: ' + esc(a.bridge) + '</span>' +
+        '</div>' +
+        '<div class="acc-specs">' +
+          '<div><span>Account Size</span><strong>' + fmtMoney(a.account_size) + '</strong></div>' +
+          '<div><span>DD Limit</span><strong>' + fmtMoney(a.dd_limit) + '</strong></div>' +
+          '<div><span>Daily Loss Limit</span><strong>' + (a.daily_loss_limit ? fmtMoney(a.daily_loss_limit) : "None") + '</strong></div>' +
+          '<div><span>Consistency</span><strong>' + esc(a.consistency_rule || "—") + '</strong></div>' +
+        '</div>' +
+        (a.external_account_id ? '<div class="acc-notes">Account ID: <strong class="num">' + esc(a.external_account_id) + '</strong></div>' : '') +
+        (a.notes ? '<div class="acc-notes">' + esc(a.notes) + '</div>' : '') +
+        (unlocked ? (
+          '<div class="acc-actions">' +
+            '<button type="button" class="btn-sm" data-edit="' + a.id + '">Edit</button>' +
+            '<button type="button" class="btn-sm" data-toggle="' + a.id + '" data-next="' + nextStatus + '">' + toggleLabel + '</button>' +
+            '<button type="button" class="btn-sm btn-danger" data-del="' + a.id + '">Delete</button>' +
+          '</div>'
+        ) : '') +
+      '</div>';
+    }).join("");
+
+    $("accountsGrid").innerHTML = systemCard + savedCards;
+  }
+
+  function fillForm(obj, editId = "") {
+    $("editAccountId").value = editId;
+    $("fFirm").value = obj.firm_name ?? "";
+    $("fLabel").value = obj.account_label ?? "";
+    $("fRole").value = obj.role ?? "follower";
+    $("fStage").value = obj.stage ?? "paper";
+    $("fBridge").value = obj.bridge ?? "sim";
+    $("fStatus").value = obj.status ?? "planned";
+    $("fSize").value = obj.account_size ?? 50000;
+    $("fDd").value = obj.dd_limit ?? 2000;
+    $("fDll").value = obj.daily_loss_limit ?? 1000;
+    $("fConsistency").value = obj.consistency_rule ?? "";
+    $("fExtId").value = obj.external_account_id ?? "";
+    $("fNotes").value = obj.notes ?? "";
+    $("formTitle").textContent = editId ? "Edit Prop Firm Account #" + editId : "+ Add Prop Firm Account";
+    $("saveAccountBtn").textContent = editId ? "Update Account Plan" : "Save Account Plan";
+    $("cancelEditBtn").style.display = editId ? "inline-flex" : "none";
+  }
+
+  async function fetchDashboard() {
+    try {
+      const res = await fetch("/api/dashboard", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      $("errorBanner").classList.remove("show");
+      renderDashboard(data);
+      countdown = 30;
+    } catch (err) {
+      $("healthDot").className = "health-dot err";
+      $("healthText").textContent = "Disconnected";
+      const b = $("errorBanner");
+      b.textContent = "Could not load dashboard data (" + err.message + "). Retrying automatically…";
+      b.classList.add("show");
+    }
+  }
+
+  async function adminFetch(url, options = {}) {
+    const tok = getAdminToken();
+    if (!tok) {
+      openAdminModal();
+      throw new Error("Admin unlock required");
+    }
+    const res = await fetch(url, {
+      ...options,
+      headers: { "Content-Type": "application/json", "x-admin-token": tok, ...(options.headers || {}) }
+    });
+    if (res.status === 401) {
+      sessionStorage.removeItem("dt_admin_token");
+      syncAdminUi();
+      openAdminModal();
+      throw new Error("Invalid admin token");
+    }
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error("HTTP " + res.status + ": " + txt.slice(0, 140));
+    }
+    return res.json();
+  }
+
+  // Event bindings
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      $("panel-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  document.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = PRESETS[btn.dataset.preset];
+      if (p) fillForm(p, "");
+    });
+  });
+
+  $("refreshBtn").addEventListener("click", () => {
+    fetchDashboard();
+    toast("Refreshed");
+  });
+
+  $("adminBtn").addEventListener("click", () => {
+    if (getAdminToken()) {
+      sessionStorage.removeItem("dt_admin_token");
+      syncAdminUi();
+      toast("Admin locked");
+    } else {
+      openAdminModal();
+    }
+  });
+
+  $("closeModalBtn").addEventListener("click", closeAdminModal);
+  $("adminModal").addEventListener("click", (e) => { if (e.target === $("adminModal")) closeAdminModal(); });
+
+  $("confirmAdminBtn").addEventListener("click", () => {
+    const val = $("adminTokenInput").value.trim();
+    if (!val) return;
+    sessionStorage.setItem("dt_admin_token", val);
+    closeAdminModal();
+    syncAdminUi();
+    toast("Admin unlocked for this tab");
+  });
+  $("adminTokenInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("confirmAdminBtn").click();
+  });
+
+  $("cancelEditBtn").addEventListener("click", () => fillForm(PRESETS.custom, ""));
+
+  $("accountForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editId = $("editAccountId").value;
+    const payload = {
+      firm_name: $("fFirm").value.trim(),
+      account_label: $("fLabel").value.trim(),
+      role: $("fRole").value,
+      stage: $("fStage").value,
+      bridge: $("fBridge").value,
+      status: $("fStatus").value,
+      account_size: Number($("fSize").value),
+      dd_limit: Number($("fDd").value),
+      daily_loss_limit: Number($("fDll").value),
+      consistency_rule: $("fConsistency").value.trim(),
+      external_account_id: $("fExtId").value.trim(),
+      notes: $("fNotes").value.trim(),
+    };
+    try {
+      if (editId) {
+        await adminFetch("/api/accounts/" + encodeURIComponent(editId), { method: "PATCH", body: JSON.stringify(payload) });
+        toast("Account plan updated");
+      } else {
+        await adminFetch("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
+        toast("Account plan saved");
+      }
+      fillForm(PRESETS.custom, "");
+      await fetchDashboard();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
+  $("accountsGrid").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    if (!btn || !lastData) return;
+    const accounts = lastData.prop_accounts || [];
+    if (btn.dataset.edit) {
+      const a = accounts.find(x => String(x.id) === btn.dataset.edit);
+      if (a) {
+        fillForm(a, String(a.id));
+        $("accountForm").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    } else if (btn.dataset.toggle) {
+      try {
+        await adminFetch("/api/accounts/" + encodeURIComponent(btn.dataset.toggle), {
+          method: "PATCH",
+          body: JSON.stringify({ status: btn.dataset.next })
+        });
+        toast("Account status updated");
+        await fetchDashboard();
+      } catch (err) { toast(err.message); }
+    } else if (btn.dataset.del) {
+      if (!confirm("Remove this prop firm account plan?")) return;
+      try {
+        await adminFetch("/api/accounts/" + encodeURIComponent(btn.dataset.del), { method: "DELETE" });
+        toast("Account removed");
+        await fetchDashboard();
+      } catch (err) { toast(err.message); }
+    }
+  });
+
+  // Auto-refresh every 30s
+  setInterval(() => {
+    countdown -= 1;
+    if (countdown <= 0) {
+      countdown = 30;
+      fetchDashboard();
+    }
+    $("refreshCountdown").textContent = countdown + "s";
+  }, 1000);
+
+  syncAdminUi();
+  fetchDashboard();
+})();
+</script>
+</body>
+</html>

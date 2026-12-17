@@ -83,6 +83,37 @@ class Alert(BaseModel):
         return self.entry or self.price
 
 
+class PropAccountCreate(BaseModel):
+    """Prop firm account metadata / connection plan (never stores secrets or enables live routing)."""
+    firm_name: str = Field(min_length=1, max_length=80)
+    account_label: str = Field(min_length=1, max_length=80)
+    role: Literal["lead", "follower"] = "follower"
+    stage: Literal["paper", "eval", "funded"] = "paper"
+    bridge: Literal["sim", "crosstrade", "pickmytrade", "tradesyncer"] = "sim"
+    account_size: float = Field(default=50000.0, gt=0)
+    dd_limit: float = Field(default=2000.0, gt=0)
+    daily_loss_limit: float = Field(default=1000.0, ge=0)
+    consistency_rule: str = Field(default="", max_length=120)
+    external_account_id: str = Field(default="", max_length=80)
+    status: Literal["active", "planned", "paused"] = "planned"
+    notes: str = Field(default="", max_length=500)
+
+
+class PropAccountUpdate(BaseModel):
+    firm_name: str | None = Field(default=None, min_length=1, max_length=80)
+    account_label: str | None = Field(default=None, min_length=1, max_length=80)
+    role: Literal["lead", "follower"] | None = None
+    stage: Literal["paper", "eval", "funded"] | None = None
+    bridge: Literal["sim", "crosstrade", "pickmytrade", "tradesyncer"] | None = None
+    account_size: float | None = Field(default=None, gt=0)
+    dd_limit: float | None = Field(default=None, gt=0)
+    daily_loss_limit: float | None = Field(default=None, ge=0)
+    consistency_rule: str | None = Field(default=None, max_length=120)
+    external_account_id: str | None = Field(default=None, max_length=80)
+    status: Literal["active", "planned", "paused"] | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+
 def parse_ts(s) -> datetime | None:
     if s is None:
         return None
