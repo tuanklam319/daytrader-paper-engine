@@ -41,11 +41,11 @@ bin/stop.sh                      # stop engine + tunnel
 Placeholders for a 50K eval pending prop firm selection, edit config/engine.toml:
 - daily loss: firm limit $1,000; **internal stop $600** incl. open P&L -> flatten + lock until the 6 PM ET rollover. New entries are sized so worst-case loss to stop (plus 1-tick slip and fees) fits inside the remaining $600.
 - trailing drawdown $2,000, **EOD mode**: high-water mark updates from the end-of-day balance at the 6 PM ET rollover, but a breach is checked **intraday including open P&L**. A breach = account "blown": kill + flatten; needs a manual forced reset. `trailing_mode="intraday"` makes the HWM follow open equity. `trail_lock_balance` stops the trail (placeholder 50,000).
-- size: max 5 MES / 2 MNQ, 5.0 MES-equivalent total (MNQ = 2.5), firm cap 30 micros, max $250 risk per trade; size-down-to-fit.
+- size: max 5 MES / 3 MNQ, 5.0 MES-equivalent total for mixed MES+MNQ books and 7.5 for MNQ-only books (MNQ = 2.5; lets V3C_OPEN_DRIVE, C11_GAP_GO and A6_ONH_ONL_BR each hold 1 MNQ), firm cap 30 micros, max $250 risk per trade; size-down-to-fit.
 - max 6 trades/day, max 3 consecutive losses (locks the day), stop required and on the correct side.
 - **min hold 10 s**: any close requested < 10 s after entry is deferred until 10 s.
 - **no correlated hedge**: rejects an MES position opposite to an open MNQ position (and vice versa).
-- one position per (strategy_id, symbol), owned by the strategy that opened it, so several strategies (e.g. C11_GAP_GO + V3C_OPEN_DRIVE) can hold MNQ at the same time; a strategy's exit/flatten only closes its own position (flatten with symbol ALL closes everything); same-strategy opposite signal = close then reverse. Per-symbol contract caps, exposure caps, the $600 internal daily stop and the $2,000 EOD trailing drawdown apply across all strategies combined.
+- one position per (strategy_id, symbol), owned by the strategy that opened it, so several strategies (e.g. V3C_OPEN_DRIVE + C11_GAP_GO + A6_ONH_ONL_BR) can hold MNQ at the same time; a strategy's exit/flatten only closes its own position (flatten with symbol ALL closes everything); same-strategy opposite signal = close then reverse. Per-symbol contract caps, exposure caps, the $600 internal daily stop and the $2,000 EOD trailing drawdown apply across all strategies combined.
 - entries only 09:30-15:45 ET on weekdays; **flatten all at 15:55 ET** (firm deadline 16:00); news blackouts; stale (>90 s) and duplicate alerts rejected.
 - kill switch: POST /admin/kill, `scripts/ctl.py kill`, or the run/KILL file.
 

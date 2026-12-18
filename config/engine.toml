@@ -12,9 +12,10 @@ daily_loss_buffer = 0.0
 trailing_drawdown = 2000.0
 trailing_mode = "eod"            # eod = HWM from end-of-day balance, breach checked intraday incl. open P&L
 trail_lock_balance = 50000.0     # threshold stops trailing at this balance (0 = never). Placeholder.
-max_contracts = { MES = 5, MNQ = 2 }          # internal per-symbol caps (placeholder)
+max_contracts = { MES = 5, MNQ = 3 }          # internal per-symbol caps (placeholder)
 mes_equivalent = { MES = 1.0, MNQ = 2.5 }      # 2 MNQ ~= 5 MES of exposure
-max_total_mes_equiv = 5.0
+max_total_mes_equiv = 5.0        # mixed MES+MNQ exposure cap (unchanged)
+max_mnq_only_mes_equiv = 7.5      # MNQ-only books: 3 MNQ (3 x 2.5) so V3C_OPEN_DRIVE, C11_GAP_GO, A6_ONH_ONL_BR can each hold 1 MNQ
 max_total_micros = 30            # firm cap: total micro contracts
 max_risk_per_trade = 250.0
 size_down_to_fit = true

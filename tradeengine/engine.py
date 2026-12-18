@@ -86,12 +86,19 @@ class Engine:
 
     def _load(self):
         self.s = self.j.kv_get("state") or self._fresh_state()
-        # Positions are tracked per (strategy_id, symbol) so independent strategies (e.g. C11_GAP_GO and
-        # V3C_OPEN_DRIVE) can each hold their own MNQ position at the same time without colliding.
+        # Positions are tracked per (strategy_id, symbol) so independent strategies (e.g. C11_GAP_GO, V3C_OPEN_DRIVE
+        # and A6_ONH_ONL_BR) can each hold their own MNQ position at the same time without colliding.
         self.positions: dict[tuple[str, str], Position] = {}
         for p in self.j.kv_get("positions") or []:
             self.positions[(p["strategy_id"], p["symbol"])] = Position(**p)
         self._save()
+
+    def _equiv_limit(self, sym):
+        r = self.risk
+        base = float(r["max_total_mes_equiv"])
+        if sym == "MNQ" and all(p.symbol == "MNQ" for p in self.positions.values()):
+            return max(base, float(r.get("max_mnq_only_mes_equiv", base)))
+        return base
 
     def _save(self):
         self.j.kv_set("state", self.s)
@@ -306,7 +313,9 @@ class Engine:
             # per-symbol cap counts contracts already open on this symbol across ALL strategies
             "max_contracts": int(r["max_contracts"].get(sym, 0)) - sum(
                 p.qty for p in self.positions.values() if p.symbol == sym),
-            "max_total_mes_equiv": math.floor((float(r["max_total_mes_equiv"]) - sum(
+            # MES-equivalent exposure cap: mixed MES+MNQ books keep max_total_mes_equiv (5.0); a book that is
+            # MNQ-only (this entry is MNQ and no MES is open) may use max_mnq_only_mes_equiv (7.5 = 3 MNQ).
+            "max_total_mes_equiv": math.floor((self._equiv_limit(sym) - sum(
                 r["mes_equivalent"][p.symbol] * p.qty for p in self.positions.values()) + 1e-9) / r["mes_equivalent"][sym]),
             "max_total_micros": int(r["max_total_micros"]) - sum(p.qty for p in self.positions.values()),
             "risk_budget": math.floor(budget / per_ct) if per_ct > 0 and budget > 0 else 0,

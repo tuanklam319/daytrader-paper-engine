@@ -16,9 +16,10 @@ DEFAULTS = {
         "trailing_mode": "eod",             # "eod": high-water mark set from end-of-day balance but breach
                                             # checked intraday incl. open P&L; "intraday": HWM follows open equity
         "trail_lock_balance": 50000.0,      # threshold stops trailing here (0 = never locks)
-        "max_contracts": {"MES": 5, "MNQ": 2},
+        "max_contracts": {"MES": 5, "MNQ": 3},
         "mes_equivalent": {"MES": 1.0, "MNQ": 2.5},
         "max_total_mes_equiv": 5.0,
+        "max_mnq_only_mes_equiv": 7.5,  # MNQ-only books: up to 3 MNQ (3 x 2.5)
         "max_total_micros": 30,             # firm cap on total micro contracts (MES + MNQ)
         "min_hold_sec": 10,                 # never close a position held < 10 s (exits are deferred)
         "block_correlated_hedge": True,     # no MES long vs MNQ short (or vice versa)
