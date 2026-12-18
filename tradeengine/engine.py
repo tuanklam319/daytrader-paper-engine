@@ -12,6 +12,7 @@ from .instruments import INSTRUMENTS, normalize_symbol, round_tick
 from .journal import Journal
 from .models import Alert
 from .news import NewsBlackouts
+from .notifier import TradeAlertNotifier
 
 UTC = timezone.utc
 ET = ZoneInfo("America/New_York")
@@ -48,7 +49,7 @@ class Position:
 
 class Engine:
     def __init__(self, cfg: dict, journal: Journal, broker: Broker, feed, clock=None,
-                 news: NewsBlackouts | None = None, reports_dir=None, kill_file=None):
+                 news: NewsBlackouts | None = None, reports_dir=None, kill_file=None, notifier=None):
         self.cfg, self.j, self.broker, self.feed = cfg, journal, broker, feed
         self.clock = clock
         self.news = news or NewsBlackouts()
@@ -61,6 +62,8 @@ class Engine:
         self.slip_ticks = cfg["sim"]["slippage_ticks"]
         self.fee = cfg["sim"]["fee_per_side"]
         self._checking = False
+        # Outbound paper-trade alerts (disabled unless TRADE_ALERT_WEBHOOK_URL/_SECRET are set). Never affects trading.
+        self.notifier = notifier if notifier is not None else TradeAlertNotifier()
         self.secrets = {}
         self._load()
 
@@ -358,6 +361,7 @@ class Engine:
         self.s["marks"][sym] = [ref, iso(now), "alert"]
         self.j.signal_status(sid, "accepted", f"filled {qty} @ {fill}")
         self._save()
+        self._notify_entry(self.positions[(a.strategy_id, sym)], now)
         return {"status": "accepted", "signal_id": sid, "trade_id": tid, "qty": qty, "fill": fill,
                 "stop": a.stop, "target": a.target, "broker": self.broker.name, "broker_ref": res.ref}
 
@@ -417,6 +421,7 @@ class Engine:
             self.s["day_lock"] = "max_consecutive_losses"
             self._event("day_lock", {"reason": "max_consecutive_losses", "consec": self.s["consec_losses"]}, "critical")
         self._save()
+        self._notify_exit(pos, px, reason, net, rmult, ts)
         await self._check_limits()
         return True
 
@@ -527,6 +532,43 @@ class Engine:
                     and self.s.get("summary_day") != self.s["day"]):
                 self._write_summary(self.s["day"])
             self._save()
+
+    # ------------------------------------------------------------------ outbound alerts
+    def _et_str(self, dt: datetime) -> str:
+        return dt.astimezone(ET).strftime("%Y-%m-%d %H:%M:%S %Z")
+
+    def _notify_entry(self, pos: Position, now: datetime):
+        try:
+            if not self.notifier.enabled:
+                return
+            self.notifier.notify({
+                "event_type": "entry", "trade_id": pos.trade_id, "strategy_id": pos.strategy_id,
+                "symbol": pos.symbol, "side": "LONG" if pos.direction > 0 else "SHORT", "qty": pos.qty,
+                "entry_price": pos.entry_price, "stop_price": pos.stop, "target_price": pos.target,
+                "risk_usd": pos.initial_risk_usd, "time_et": self._et_str(now),
+                "paper_balance": round(self.s["balance"], 2), "paper_only": True,
+            })
+        except Exception as e:
+            self._event("trade_alert_error", {"stage": "entry", "error": type(e).__name__}, "warn")
+
+    def _notify_exit(self, pos: Position, px, reason: str, net: float, rmult, ts: datetime):
+        # Called only from _close() after the position was really closed, so 0-position flattens never alert.
+        try:
+            if not self.notifier.enabled:
+                return
+            base = reason.split("(")[0]
+            is_flatten = not (base.startswith("exit") or base in ("stop_hit", "target_hit", "reverse"))
+            self.notifier.notify({
+                "event_type": "flatten" if is_flatten else "exit",
+                "trade_id": pos.trade_id, "strategy_id": pos.strategy_id, "symbol": pos.symbol,
+                "side": "LONG" if pos.direction > 0 else "SHORT", "qty": pos.qty,
+                "entry_price": pos.entry_price, "exit_price": px, "exit_reason": reason,
+                "net_pnl": round(net, 2), "r_multiple": round(rmult, 3) if rmult is not None else None,
+                "day_realized": round(self.s["day_realized"], 2), "paper_balance": round(self.s["balance"], 2),
+                "time_et": self._et_str(self.now()), "paper_only": True,
+            })
+        except Exception as e:
+            self._event("trade_alert_error", {"stage": "exit", "error": type(e).__name__}, "warn")
 
     # ------------------------------------------------------------------ controls
     async def _kill_locked(self, reason):

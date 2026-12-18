@@ -27,6 +27,7 @@ from .models import (Alert, PropAccountCreate, PropAccountUpdate, TradovateConne
                           RulesPullRequest, RulesPortalSync, PortalSyncRequest)
 from . import tradovate
 from .news import NewsBlackouts
+from .notifier import TradeAlertNotifier
 
 log = logging.getLogger("tradeengine")
 MAX_BODY = 16384
@@ -44,7 +45,8 @@ def build_engine_from_env() -> Engine:
     news = NewsBlackouts.load(ROOT / cfg["news"]["file"])
     reports = Path(os.environ.get("ENGINE_REPORTS_DIR") or ROOT / "reports" / "daily")
     kill = Path(os.environ.get("ENGINE_KILL_FILE") or ROOT / "run" / "KILL")
-    eng = Engine(cfg, j, broker, feed, news=news, reports_dir=reports, kill_file=kill)
+    eng = Engine(cfg, j, broker, feed, news=news, reports_dir=reports, kill_file=kill,
+                 notifier=TradeAlertNotifier.from_env())
     eng.secrets = {"webhook": os.environ.get("WEBHOOK_SECRET", ""), "admin": os.environ.get("ADMIN_TOKEN", "")}
     for n in notes:
         eng._event("broker_config", n, "warn")
