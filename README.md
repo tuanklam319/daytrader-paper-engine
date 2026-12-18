@@ -45,7 +45,7 @@ Placeholders for a 50K eval pending prop firm selection, edit config/engine.toml
 - max 6 trades/day, max 3 consecutive losses (locks the day), stop required and on the correct side.
 - **min hold 10 s**: any close requested < 10 s after entry is deferred until 10 s.
 - **no correlated hedge**: rejects an MES position opposite to an open MNQ position (and vice versa).
-- one position per symbol, owned by the strategy that opened it; same-strategy opposite signal = close then reverse.
+- one position per (strategy_id, symbol), owned by the strategy that opened it, so several strategies (e.g. C11_GAP_GO + V3C_OPEN_DRIVE) can hold MNQ at the same time; a strategy's exit/flatten only closes its own position (flatten with symbol ALL closes everything); same-strategy opposite signal = close then reverse. Per-symbol contract caps, exposure caps, the $600 internal daily stop and the $2,000 EOD trailing drawdown apply across all strategies combined.
 - entries only 09:30-15:45 ET on weekdays; **flatten all at 15:55 ET** (firm deadline 16:00); news blackouts; stale (>90 s) and duplicate alerts rejected.
 - kill switch: POST /admin/kill, `scripts/ctl.py kill`, or the run/KILL file.
 

@@ -8,7 +8,7 @@ constant-time compare, never logged, and stripped before the payload is journale
 | field | type | required | notes |
 |---|---|---|---|
 | secret | string | yes | must equal WEBHOOK_SECRET |
-| strategy_id | string (1-64) | yes | e.g. S1_ORB, S2_VWAP_MR, S3_TREND_PB. Positions are owned by the strategy that opened them |
+| strategy_id | string (1-64) | yes | e.g. S1_ORB, S2_VWAP_MR, S3_TREND_PB. Positions are tracked per (strategy_id, symbol) and owned by the strategy that opened them; exit/flatten only close that strategy's own position |
 | symbol | string | yes | MES or MNQ. Also accepts MES1!, CME_MINI:MNQ1!, MESH2027, MNQZ6 |
 | action | entry_long, entry_short, exit, flatten | yes | flatten with symbol "ALL" (or any non-MES/MNQ value) closes everything |
 | qty | int 0-50 | no (1) | the engine may size **down** (never up) to fit the risk guards |

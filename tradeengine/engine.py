@@ -86,9 +86,11 @@ class Engine:
 
     def _load(self):
         self.s = self.j.kv_get("state") or self._fresh_state()
-        self.positions: dict[str, Position] = {}
+        # Positions are tracked per (strategy_id, symbol) so independent strategies (e.g. C11_GAP_GO and
+        # V3C_OPEN_DRIVE) can each hold their own MNQ position at the same time without colliding.
+        self.positions: dict[tuple[str, str], Position] = {}
         for p in self.j.kv_get("positions") or []:
-            self.positions[p["symbol"]] = Position(**p)
+            self.positions[(p["strategy_id"], p["symbol"])] = Position(**p)
         self._save()
 
     def _save(self):
@@ -171,7 +173,7 @@ class Engine:
         m = self.s["marks"].get(sym)
         if m:
             return m[0], f"last_mark:{m[2]}@{m[1]}"
-        pos = self.positions.get(sym)
+        pos = next((p for p in self.positions.values() if p.symbol == sym), None)
         return (pos.entry_price if pos else None), "NO_PRICE(entry_fallback)"
 
     # ------------------------------------------------------------------ alerts
@@ -207,7 +209,11 @@ class Engine:
                     return reject("alert_timestamp_in_future", age_sec=round(age))
 
             if alert.action == "flatten":
-                targets = list(self.positions.values()) if sym is None else [p for p in self.positions.values() if p.symbol == sym]
+                # symbol ALL / unknown -> flatten everything (global safety flatten); otherwise only THIS strategy's
+                # positions on that symbol, so one strategy's flatten never closes another strategy's position.
+                targets = (list(self.positions.values()) if sym is None else
+                           [p for p in self.positions.values()
+                            if p.symbol == sym and p.strategy_id == alert.strategy_id])
                 out = [await self._request_close(p, "flatten_alert", alert.price, sid) for p in targets]
                 self.j.signal_status(sid, "accepted", f"flatten {len(out)} position(s)")
                 self._save()
@@ -217,14 +223,16 @@ class Engine:
                 return reject("unknown_symbol", raw_symbol=alert.symbol)
 
             if alert.action == "exit":
-                if sym in self.positions:
+                key = (alert.strategy_id, sym)
+                if key in self.positions:
                     await self._monitor_locked()      # catch any earlier stop/target hit first
-                pos = self.positions.get(sym)
+                pos = self.positions.get(key)         # only this strategy's own position
                 if not pos:
+                    others = [p for p in self.positions.values() if p.symbol == sym]
+                    if others:
+                        return reject("position_owned_by_other_strategy", owner=others[0].strategy_id)
                     self.j.signal_status(sid, "ignored", "no_open_position")
                     return {"status": "ignored", "reason": "no_open_position", "signal_id": sid}
-                if pos.strategy_id != alert.strategy_id:
-                    return reject("position_owned_by_other_strategy", owner=pos.strategy_id)
                 res = await self._request_close(pos, "exit_alert", alert.price or alert.entry, sid)
                 self.j.signal_status(sid, "accepted", res["result"])
                 self._save()
@@ -264,13 +272,11 @@ class Engine:
         if a.qty < 1:
             return reject("qty_zero")
 
-        # existing positions
-        pos = self.positions.get(sym)
+        # existing position of THIS strategy on this symbol (other strategies' positions are independent)
+        pos = self.positions.get((a.strategy_id, sym))
         if pos:
             if pos.pending_close:
                 return reject("position_closing")
-            if pos.strategy_id != a.strategy_id:
-                return reject("symbol_held_by_other_strategy", owner=pos.strategy_id)
             if pos.direction == direction:
                 return reject("position_already_open_same_direction")
             if self.cfg["positions"]["on_opposite_entry"] != "reverse":
@@ -297,7 +303,9 @@ class Engine:
         budget = min(float(r["max_risk_per_trade"]), rem_day, rem_dd)
         caps = {
             "requested": a.qty,
-            "max_contracts": int(r["max_contracts"].get(sym, 0)),
+            # per-symbol cap counts contracts already open on this symbol across ALL strategies
+            "max_contracts": int(r["max_contracts"].get(sym, 0)) - sum(
+                p.qty for p in self.positions.values() if p.symbol == sym),
             "max_total_mes_equiv": math.floor((float(r["max_total_mes_equiv"]) - sum(
                 r["mes_equivalent"][p.symbol] * p.qty for p in self.positions.values()) + 1e-9) / r["mes_equivalent"][sym]),
             "max_total_micros": int(r["max_total_micros"]) - sum(p.qty for p in self.positions.values()),
@@ -335,7 +343,7 @@ class Engine:
                     fee=round(self.fee * qty, 2), kind="entry", price_source=f"alert {ref} + {self.slip_ticks} tick slippage",
                     simulated=1)
         next_min = (now.replace(second=0, microsecond=0) + timedelta(minutes=1))
-        self.positions[sym] = Position(tid, a.strategy_id, sym, direction, qty, fill, a.stop, a.target, iso(now),
+        self.positions[(a.strategy_id, sym)] = Position(tid, a.strategy_id, sym, direction, qty, fill, a.stop, a.target, iso(now),
                                        round(risk_usd, 2), checked_until=iso(next_min))
         self.s["trades_today"] += 1
         self.s["marks"][sym] = [ref, iso(now), "alert"]
@@ -388,7 +396,7 @@ class Engine:
                     kind=kind, price_source=source, simulated=1)
         self.j.trade_close(pos.trade_id, exit_ts=iso(ts), exit_price=px, exit_reason=reason, gross_pnl=round(gross, 2),
                            fees=round(fees, 2), net_pnl=round(net, 2), r_multiple=round(rmult, 3) if rmult is not None else None)
-        self.positions.pop(pos.symbol, None)
+        self.positions.pop((pos.strategy_id, pos.symbol), None)
         self.s["balance"] += net
         self.s["day_realized"] += net
         self.s["consec_losses"] = self.s["consec_losses"] + 1 if net < 0 else 0
@@ -457,8 +465,9 @@ class Engine:
         return None
 
     async def _monitor_locked(self):
-        for sym, pos in list(self.positions.items()):
+        for pos in list(self.positions.values()):
             try:
+                sym = pos.symbol
                 bars = await self.feed.bars(sym)
                 last = await self.feed.last(sym)
             except Exception as e:

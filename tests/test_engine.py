@@ -288,7 +288,7 @@ def test_reverse_same_strategy(rig):
     rig.alert("entry_long", "MES", qty=1, entry=6000, stop=5995, target=6010)
     rig.clock.add(minutes=2)
     _, b = rig.alert("entry_short", "MES", qty=1, entry=6004, stop=6009, target=5994)
-    assert b["status"] == "accepted" and rig.eng.positions["MES"].direction == -1
+    assert b["status"] == "accepted" and rig.eng.positions[("S1_ORB", "MES")].direction == -1
     assert rig.j.q("SELECT exit_reason FROM trades WHERE id=1")[0]["exit_reason"] == "reverse"
 
 
@@ -377,7 +377,7 @@ def test_legacy_pine_payload(rig):
          "price": 6000.0, "stop": 6006.0, "target": 5988.0, "account_mode": "eval", "reason": "orb_break",
          "bar_time": "2027-01-06T09:55:00-0500", "mode": "paper"}
     b = rig.client.post("/webhook", json=p).json()
-    assert b["status"] == "accepted" and rig.eng.positions["MES"].direction == -1
+    assert b["status"] == "accepted" and rig.eng.positions[("S1_ORB", "MES")].direction == -1
     rig.clock.add(minutes=1)
     x = rig.client.post("/webhook", json={**p, "event": "exit", "side": "buy", "price": 5995.0, "stop": None, "target": None,
                                           "reason": "bracket_or_forced"}).json()
