@@ -133,3 +133,183 @@ def parse_ts(s) -> datetime | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+# ---------------------------------------------------------------- connection modules (non-secret metadata only)
+from urllib.parse import urlparse as _urlparse
+
+_SECRET_WORDS = ("password", "passwd", "secret", "token", "api_key", "apikey", "sec=")
+
+
+def _no_secret_keys(d):
+    if isinstance(d, dict):
+        for k in d:
+            kl = str(k).lower()
+            if any(w in kl for w in _SECRET_WORDS):
+                raise ValueError(f"field '{k}' is not allowed: secrets must be set as Render environment variables, never saved here")
+    return d
+
+
+def _https_or_empty(v, hosts=None):
+    v = (v or "").strip()
+    if not v:
+        return ""
+    u = _urlparse(v)
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or not host or u.username or u.password or u.query:
+        raise ValueError("must be a plain https:// URL without credentials or query parameters")
+    if hosts and not any(host == h or host.endswith("." + h) for h in hosts):
+        raise ValueError("URL host not allowed: " + ", ".join(hosts))
+    return v
+
+
+class TradovateConnectionSave(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str | None = Field(default=None, max_length=80)
+    connection_method: Literal["tradovate_api", "crosstrade_webhook"] | None = None
+    environment: Literal["demo", "live"] | None = None
+    username: str | None = Field(default=None, max_length=80)
+    app_id: str | None = Field(default=None, max_length=80)
+    app_version: str | None = Field(default=None, max_length=20)
+    cid: str | None = Field(default=None, max_length=20, pattern=r"^\d*$")
+    device_id: str | None = Field(default=None, max_length=80)
+    account_id: str | None = Field(default=None, max_length=40)
+    account_spec: str | None = Field(default=None, max_length=80)
+    crosstrade_webhook_url: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _secrets(cls, d):
+        return _no_secret_keys(d)
+
+    @field_validator("crosstrade_webhook_url")
+    @classmethod
+    def _ct(cls, v):
+        return None if v is None else _https_or_empty(v, hosts=("crosstrade.io",))
+
+
+class TSGroupCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=80)
+    copier_provider: Literal["builtin_engine", "tradovate_group", "tradesyncer"] = "builtin_engine"
+    lead_account_id: int | None = None
+    lead_label: str = Field(default="", max_length=120)
+    cockpit_url: str = Field(default="", max_length=300)
+    copy_mode: Literal["exact_1x", "multiplier", "fixed_contracts"] = "exact_1x"
+    sync_daily_stop: bool = True
+    auto_flatten_followers: bool = True
+    status: Literal["planned", "ready", "active_paper", "paused"] = "planned"
+    notes: str = Field(default="", max_length=500)
+
+    @field_validator("cockpit_url")
+    @classmethod
+    def _url(cls, v):
+        return _https_or_empty(v)
+
+
+class TSGroupUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    copier_provider: Literal["builtin_engine", "tradovate_group", "tradesyncer"] | None = None
+    lead_account_id: int | None = None
+    lead_label: str | None = Field(default=None, max_length=120)
+    cockpit_url: str | None = Field(default=None, max_length=300)
+    copy_mode: Literal["exact_1x", "multiplier", "fixed_contracts"] | None = None
+    sync_daily_stop: bool | None = None
+    auto_flatten_followers: bool | None = None
+    status: Literal["planned", "ready", "active_paper", "paused"] | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("cockpit_url")
+    @classmethod
+    def _url(cls, v):
+        return None if v is None else _https_or_empty(v)
+
+
+class TSFollowerCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    group_id: int
+    prop_account_id: int | None = None
+    firm_name: str = Field(default="", max_length=80)
+    account_label: str = Field(min_length=1, max_length=80)
+    tradovate_account_spec: str = Field(default="", max_length=80)
+    contract_multiplier: float = Field(default=1.0, gt=0, le=20)
+    max_contracts: int = Field(default=3, ge=1, le=50)
+    enabled: bool = True
+    status: Literal["planned", "linked", "paused"] = "planned"
+
+
+class TSFollowerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    group_id: int | None = None
+    prop_account_id: int | None = None
+    firm_name: str | None = Field(default=None, max_length=80)
+    account_label: str | None = Field(default=None, min_length=1, max_length=80)
+    tradovate_account_spec: str | None = Field(default=None, max_length=80)
+    contract_multiplier: float | None = Field(default=None, gt=0, le=20)
+    max_contracts: int | None = Field(default=None, ge=1, le=50)
+    enabled: bool | None = None
+    status: Literal["planned", "linked", "paused"] | None = None
+
+
+class RulesPullRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    catalog_key: str | None = Field(default=None, max_length=60)
+    rules_source_url: str | None = Field(default=None, max_length=400)
+    fetch_url: bool = False
+
+    @field_validator("rules_source_url")
+    @classmethod
+    def _u(cls, v):
+        return None if v is None else _https_or_empty(v)
+
+
+class RulesPortalSync(BaseModel):
+    """Exact live rules pushed by Day Trader after reading the authenticated portal. No credentials accepted."""
+    model_config = ConfigDict(extra="forbid")
+    phase: Literal["Evaluation", "Funded", "Live"] | None = None
+    account_size: float | None = Field(default=None, gt=0)
+    profit_target: float | None = Field(default=None, ge=0)
+    max_drawdown: float | None = Field(default=None, ge=0)
+    drawdown_type: Literal["EOD Trailing", "Intraday Trailing", "Static", ""] | None = None
+    daily_loss_limit: float | None = Field(default=None, ge=0)
+    max_contracts_micro: int | None = Field(default=None, ge=0)
+    max_contracts_mini: int | None = Field(default=None, ge=0)
+    consistency_rule: str | None = Field(default=None, max_length=300)
+    min_trading_days: str | None = Field(default=None, max_length=60)
+    news_trading_rule: str | None = Field(default=None, max_length=300)
+    overnight_holding_rule: str | None = Field(default=None, max_length=300)
+    automation_copy_rule: str | None = Field(default=None, max_length=300)
+    payout_rules: str | None = Field(default=None, max_length=500)
+    portal_url: str | None = Field(default=None, max_length=400)
+    rules_source_url: str | None = Field(default=None, max_length=400)
+    raw_restrictions_notes: str | None = Field(default=None, max_length=2000)
+    portal_account_number: str | None = Field(default=None, max_length=80)
+    portal_balance: float | None = None
+    portal_drawdown_floor: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _secrets(cls, d):
+        return _no_secret_keys(d)
+
+    @field_validator("portal_url", "rules_source_url")
+    @classmethod
+    def _u(cls, v):
+        return None if v is None else _https_or_empty(v)
+
+
+class PortalSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    portal_url: str = Field(default="", max_length=400)
+    account_number: str = Field(default="", max_length=80)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _secrets(cls, d):
+        return _no_secret_keys(d)
+
+    @field_validator("portal_url")
+    @classmethod
+    def _u(cls, v):
+        return _https_or_empty(v)

@@ -20,7 +20,12 @@ from .engine import ET, Engine, iso
 from .feed import NullFeed, YahooFeed
 from .instruments import INSTRUMENTS
 from .journal import Journal
-from .models import Alert, PropAccountCreate, PropAccountUpdate
+from .journal import seed_tradesyncer, utcnow_iso
+from . import prop_rules
+from .models import (Alert, PropAccountCreate, PropAccountUpdate, TradovateConnectionSave,
+                          TSFollowerCreate, TSFollowerUpdate, TSGroupCreate, TSGroupUpdate,
+                          RulesPullRequest, RulesPortalSync, PortalSyncRequest)
+from . import tradovate
 from .news import NewsBlackouts
 
 log = logging.getLogger("tradeengine")
@@ -166,12 +171,17 @@ def _dashboard_payload(eng: Engine) -> dict:
         "open_positions": open_positions,
         "trades": recent_trades,
         "signals": recent_signals,
-        "prop_accounts": eng.j.list_prop_accounts(),
+        "prop_accounts": [{**a, "rules": eng.j.get_account_rules(a["id"])} for a in eng.j.list_prop_accounts()],
+        "tradovate_connection": tradovate.public_view(eng.j.get_tradovate_connection()),
+        "tradesyncer": eng.j.list_ts_groups(),
+        "copier": {"default_provider": "builtin_engine", "paper_only": True},
     }
 
 
 def create_app(engine: Engine | None = None, background: bool | None = None) -> FastAPI:
     eng = engine or build_engine_from_env()
+    seed_tradesyncer(eng.j)
+    eng.j.get_tradovate_connection()
     run_bg = eng.cfg["server"]["background"] if background is None else background
 
     @asynccontextmanager
@@ -239,6 +249,18 @@ def create_app(engine: Engine | None = None, background: bool | None = None) -> 
     @app.post("/api/accounts", status_code=201, dependencies=[Depends(admin)])
     async def create_account(payload: PropAccountCreate):
         acc = eng.j.create_prop_account(payload.model_dump())
+        entry = prop_rules.match_catalog(acc["firm_name"], acc["account_label"], acc["account_size"])
+        if entry:
+            eng.j.save_account_rules(acc["id"], {**{k: entry[k] for k in (
+                "phase", "account_size", "profit_target", "max_drawdown", "drawdown_type", "daily_loss_limit",
+                "max_contracts_micro", "max_contracts_mini", "consistency_rule", "min_trading_days",
+                "news_trading_rule", "overnight_holding_rule", "automation_copy_rule", "payout_rules",
+                "rules_source_url") if entry.get(k) not in (None, "")},
+                "catalog_key": entry["key"], "raw_restrictions_notes": entry.get("catalog_notes", ""),
+                "sync_status": "catalog_matched", "last_synced_at": utcnow_iso()})
+        else:
+            eng.j.save_account_rules(acc["id"], {"account_size": acc["account_size"], "sync_status": "not_synced"})
+        acc = {**acc, "rules": eng.j.get_account_rules(acc["id"])}
         eng._event("prop_account_created", {"id": acc["id"], "firm": acc["firm_name"], "label": acc["account_label"]}, "info")
         return {"ok": True, "account": acc}
 
@@ -256,8 +278,208 @@ def create_app(engine: Engine | None = None, background: bool | None = None) -> 
         ok = eng.j.delete_prop_account(account_id)
         if not ok:
             raise HTTPException(404, "account not found")
+        eng.j.delete_account_rules(account_id)
         eng._event("prop_account_deleted", {"id": account_id}, "info")
         return {"ok": True, "deleted_id": account_id}
+
+
+    # ---------------------------------------------------------------- Tradovate connection module (no order routing)
+    @app.get("/api/connections/tradovate")
+    async def get_tradovate():
+        return tradovate.public_view(eng.j.get_tradovate_connection())
+
+    @app.post("/api/connections/tradovate", dependencies=[Depends(admin)])
+    async def save_tradovate(payload: TradovateConnectionSave):
+        data = payload.model_dump(exclude_unset=True, exclude_none=True)
+        cur = eng.j.get_tradovate_connection()
+        changed_conn = any(k in data and data[k] != cur.get(k) for k in ("connection_method", "environment", "username"))
+        if changed_conn:
+            data.update(status="not_connected", last_test_message="", discovered_accounts=[])
+        cfg = eng.j.save_tradovate_connection(data)
+        eng._event("tradovate_config_saved", {"fields": sorted(data.keys())}, "info")
+        return {"ok": True, "connection": tradovate.public_view(cfg)}
+
+    @app.post("/api/connections/tradovate/test", dependencies=[Depends(admin)])
+    async def test_tradovate():
+        cfg = eng.j.get_tradovate_connection()
+        res = await tradovate.test_connection(cfg)
+        from .journal import utcnow_iso
+        saved = eng.j.save_tradovate_connection({
+            "status": res["status"], "last_tested_at": utcnow_iso(), "last_test_message": res["message"],
+            "discovered_accounts": res["accounts"]})
+        eng._event("tradovate_connection_test", {"ok": res["ok"], "status": res["status"],
+                                                 "environment_used": res["environment_used"]}, "info")
+        return {"ok": res["ok"], "message": res["message"], "missing_env": res["missing_env"],
+                "environment_used": res["environment_used"], "connection": tradovate.public_view(saved),
+                "paper_only": True}
+
+    # ---------------------------------------------------------------- Tradesyncer copy-trading plan (metadata only)
+    @app.get("/api/tradesyncer")
+    async def get_tradesyncer():
+        return {"paper_only": True, "groups": eng.j.list_ts_groups()}
+
+    @app.post("/api/tradesyncer/groups", status_code=201, dependencies=[Depends(admin)])
+    async def create_ts_group(payload: TSGroupCreate):
+        g = eng.j.create_ts_group(payload.model_dump())
+        eng._event("tradesyncer_group_created", {"id": g["id"]}, "info")
+        return {"ok": True, "group": g}
+
+    @app.patch("/api/tradesyncer/groups/{group_id}", dependencies=[Depends(admin)])
+    async def update_ts_group(group_id: int, payload: TSGroupUpdate):
+        g = eng.j.update_ts_group(group_id, payload.model_dump(exclude_unset=True))
+        if not g:
+            raise HTTPException(404, "group not found")
+        return {"ok": True, "group": g}
+
+    @app.delete("/api/tradesyncer/groups/{group_id}", dependencies=[Depends(admin)])
+    async def delete_ts_group(group_id: int):
+        if not eng.j.delete_ts_group(group_id):
+            raise HTTPException(404, "group not found")
+        return {"ok": True, "deleted_id": group_id}
+
+    @app.post("/api/tradesyncer/followers", status_code=201, dependencies=[Depends(admin)])
+    async def create_ts_follower(payload: TSFollowerCreate):
+        if not eng.j.get_ts_group(payload.group_id):
+            raise HTTPException(404, "group not found")
+        return {"ok": True, "follower": eng.j.create_ts_follower(payload.model_dump())}
+
+    @app.patch("/api/tradesyncer/followers/{follower_id}", dependencies=[Depends(admin)])
+    async def update_ts_follower(follower_id: int, payload: TSFollowerUpdate):
+        data = payload.model_dump(exclude_unset=True)
+        if data.get("group_id") is not None and not eng.j.get_ts_group(data["group_id"]):
+            raise HTTPException(404, "group not found")
+        f = eng.j.update_ts_follower(follower_id, data)
+        if not f:
+            raise HTTPException(404, "follower not found")
+        return {"ok": True, "follower": f}
+
+    @app.delete("/api/tradesyncer/followers/{follower_id}", dependencies=[Depends(admin)])
+    async def delete_ts_follower(follower_id: int):
+        if not eng.j.delete_ts_follower(follower_id):
+            raise HTTPException(404, "follower not found")
+        return {"ok": True, "deleted_id": follower_id}
+
+
+    # ---------------------------------------------------------------- Multi-account copier alias
+    @app.get("/api/copier")
+    async def get_copier():
+        groups = eng.j.list_ts_groups()
+        return {"paper_only": True, "default_provider": "builtin_engine",
+                "providers": [
+                    {"id": "builtin_engine", "label": "Built-In Engine Copier ($0/mo)", "default": True},
+                    {"id": "tradovate_group", "label": "Tradovate Group Trade (Free, Same Login)", "default": False},
+                    {"id": "tradesyncer", "label": "Tradesyncer (Optional Paid Copier)", "default": False},
+                ],
+                "groups": groups}
+
+    # ---------------------------------------------------------------- Prop firm rules & restrictions
+    def _rules_view(acc):
+        r = eng.j.get_account_rules(acc["id"])
+        if r is None:
+            r = {"account_id": acc["id"], "sync_status": "not_synced"}
+        return r
+
+    @app.get("/api/rules/catalog")
+    async def rules_catalog():
+        return {"catalog_checked": prop_rules.CATALOG_CHECKED, "plans": prop_rules.catalog_list(),
+                "note": "Built-in reference from public rule summaries. Prop firms change rules often - confirm on the firm's rules page or request a portal sync."}
+
+    @app.get("/api/rules/pending-portal-syncs", dependencies=[Depends(admin)])
+    async def pending_portal_syncs():
+        out = []
+        for a in eng.j.list_prop_accounts():
+            r = eng.j.get_account_rules(a["id"])
+            if r and r["sync_status"] == "portal_sync_requested":
+                out.append({"account_id": a["id"], "firm_name": a["firm_name"], "account_label": a["account_label"],
+                            "portal_url": r["portal_url"], "account_number": r["portal_account_number"]})
+        return {"pending": out}
+
+    @app.post("/api/accounts/{account_id}/pull-rules", dependencies=[Depends(admin)])
+    async def pull_rules(account_id: int, payload: RulesPullRequest | None = None):
+        payload = payload or RulesPullRequest()
+        acc = eng.j.get_prop_account(account_id)
+        if not acc:
+            raise HTTPException(404, "account not found")
+        cur = eng.j.get_account_rules(account_id) or {}
+        entry = None
+        if payload.catalog_key:
+            entry = next((c for c in prop_rules.CATALOG if c["key"] == payload.catalog_key), None)
+            if not entry:
+                raise HTTPException(422, "unknown catalog_key")
+        else:
+            entry = prop_rules.match_catalog(acc["firm_name"], acc["account_label"], acc["account_size"])
+        upd, msgs = {}, []
+        if entry:
+            for k in ("phase", "account_size", "profit_target", "max_drawdown", "drawdown_type", "daily_loss_limit",
+                      "max_contracts_micro", "max_contracts_mini", "consistency_rule", "min_trading_days",
+                      "news_trading_rule", "overnight_holding_rule", "automation_copy_rule", "payout_rules",
+                      "rules_source_url"):
+                if entry.get(k) not in (None, ""):
+                    upd[k] = entry[k]
+            upd["catalog_key"] = entry["key"]
+            if entry.get("catalog_notes"):
+                upd["raw_restrictions_notes"] = entry["catalog_notes"]
+            if cur.get("sync_status") != "portal_synced":
+                upd["sync_status"] = "catalog_matched"
+            msgs.append(f"Matched built-in rulebook: {entry['firm']} {entry['plan']} {int(entry['account_size'] // 1000)}K.")
+        else:
+            msgs.append("No exact built-in match for this firm/plan. Pick a plan from the catalog or request a portal sync.")
+        url = payload.rules_source_url or cur.get("rules_source_url") or (entry or {}).get("rules_source_url") or ""
+        if payload.rules_source_url:
+            upd["rules_source_url"] = payload.rules_source_url
+        web = None
+        if payload.fetch_url:
+            if not url:
+                msgs.append("No public rules URL to fetch.")
+            else:
+                web = await prop_rules.fetch_public_rules(url)
+                msgs.append(web["message"])
+                if web["ok"]:
+                    if web["snippets"] and cur.get("sync_status") != "portal_synced":
+                        upd["sync_status"] = "web_verified"
+                    if web["snippets"]:
+                        lines = [f"[Public page {web['url']}]"]
+                        for topic, hits in web["snippets"].items():
+                            lines.append(topic.replace("_", " ") + ": " + " / ".join(hits))
+                        base_note = upd.get("raw_restrictions_notes", cur.get("raw_restrictions_notes", "")) or ""
+                        upd["raw_restrictions_notes"] = (base_note + "\n" if base_note else "") + "\n".join(lines)
+                        upd["raw_restrictions_notes"] = upd["raw_restrictions_notes"][-2000:]
+        if upd:
+            upd["last_synced_at"] = utcnow_iso()
+            eng.j.save_account_rules(account_id, upd)
+        eng._event("prop_rules_pulled", {"account_id": account_id, "matched": bool(entry), "web": bool(web and web.get("ok"))}, "info")
+        return {"ok": bool(entry) or bool(web and web.get("ok")), "messages": msgs,
+                "web_snippets": (web or {}).get("snippets", {}), "rules": eng.j.get_account_rules(account_id),
+                "paper_only": True}
+
+    @app.post("/api/accounts/{account_id}/sync-rules", dependencies=[Depends(admin)])
+    async def sync_rules(account_id: int, payload: RulesPortalSync):
+        if not eng.j.get_prop_account(account_id):
+            raise HTTPException(404, "account not found")
+        data = payload.model_dump(exclude_unset=True, exclude_none=True)
+        data.update(sync_status="portal_synced", last_synced_at=utcnow_iso())
+        rules = eng.j.save_account_rules(account_id, data)
+        eng._event("prop_rules_portal_synced", {"account_id": account_id, "fields": sorted(data.keys())}, "info")
+        return {"ok": True, "rules": rules}
+
+    @app.post("/api/accounts/{account_id}/request-portal-sync", dependencies=[Depends(admin)])
+    async def request_portal_sync(account_id: int, payload: PortalSyncRequest | None = None):
+        payload = payload or PortalSyncRequest()
+        if not eng.j.get_prop_account(account_id):
+            raise HTTPException(404, "account not found")
+        cur = eng.j.get_account_rules(account_id) or {}
+        data = {}
+        if payload.portal_url:
+            data["portal_url"] = payload.portal_url
+        if payload.account_number:
+            data["portal_account_number"] = payload.account_number
+        if cur.get("sync_status") != "portal_synced":
+            data["sync_status"] = "portal_sync_requested"
+        rules = eng.j.save_account_rules(account_id, data)
+        eng._event("prop_rules_portal_sync_requested", {"account_id": account_id}, "info")
+        return {"ok": True, "rules": rules,
+                "message": "Portal sync requested. Tell Day Trader in chat to pull your live account rules. "
+                           "Logins stay in your private Grok Bot Vault - never stored in this dashboard."}
 
     @app.post("/webhook")
     async def webhook(request: Request):

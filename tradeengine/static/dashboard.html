@@ -508,6 +508,40 @@
     z-index: 60;
   }
   .toast.show { opacity: 1; transform: translateY(0); }
+
+  .module-card { margin-bottom: 16px; }
+  .module-sub { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 10px; padding: 4px; margin-bottom: 12px; max-width: 100%; }
+  .seg-btn { border: none; background: transparent; padding: 6px 10px; font-size: 12px; color: var(--muted); border-radius: 7px; }
+  .seg-btn.active { background: var(--blue); color: #fff; }
+  .seg-btn:hover { border: none; }
+  .btn-row { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .env-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .module-msg { margin-top: 10px; font-size: 13px; color: #cbd5e1; }
+  .module-msg:empty { display: none; }
+  .howto { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 13px; color: var(--muted); }
+  .howto summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  .howto ol { padding-left: 20px; margin: 8px 0; }
+  .howto li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 12px 0 16px; }
+  .flow-step { flex: 1 1 150px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; font-size: 12px; min-width: 0; }
+  .flow-step strong { display: block; font-size: 13px; color: var(--text); margin-bottom: 2px; }
+  .flow-step span { color: var(--muted); }
+  .flow-arrow { align-self: center; color: var(--dim); font-size: 18px; }
+  @media (max-width: 640px) { .flow { flex-direction: column; } .flow-arrow { transform: rotate(90deg); align-self: center; } }
+  .copier-group { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 12px; }
+  .follower-row { display: grid; grid-template-columns: 1.6fr 0.8fr 0.8fr 0.8fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .follower-row:last-child { border-bottom: none; }
+  @media (max-width: 640px) { .follower-row { grid-template-columns: 1fr 1fr; } }
+  .rules-box { border-top: 1px solid var(--border); padding-top: 8px; }
+  .rules-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+  .rules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 12px; }
+  .rules-grid div span { display: block; color: var(--dim); font-size: 11px; }
+  .rules-grid div strong { font-weight: 600; color: var(--text); }
+  .rules-grid div.wide { grid-column: 1 / -1; }
+  .vault-note { border-color: rgba(59,130,246,0.35); background: rgba(59,130,246,0.08); }
+  .vault-note strong { color: #60a5fa; }
 </style>
 </head>
 <body>
@@ -683,6 +717,79 @@
       <strong>Paper-Only Safety Lock:</strong> This engine is locked to simulated paper execution.
       Adding prop firm accounts here saves your connection plan and risk rules for when you are ready —
       it <strong>cannot</strong> route live orders or touch real money until you explicitly enable a broker bridge later.
+    </div>
+
+
+    <!-- Tradovate Connection Module -->
+    <div class="card module-card" id="tvCard">
+      <div class="card-head">
+        <h3 class="card-title">Tradovate Connection Module</h3>
+        <div class="acc-pills">
+          <span class="badge b-gray" id="tvStatusPill">Not Connected · Ready</span>
+          <span class="badge b-blue" id="tvEnvBadge">DEMO</span>
+        </div>
+      </div>
+      <p class="module-sub">Connects to your Tradovate accounts for prop firms. For now it only <strong>tests the login and lists accounts</strong> — it never places orders, and the engine stays paper-only.</p>
+
+      <div class="seg" id="tvMethodSeg" role="group" aria-label="Connection method">
+        <button type="button" class="seg-btn active" data-tvmethod="tradovate_api">Direct Tradovate API</button>
+        <button type="button" class="seg-btn" data-tvmethod="crosstrade_webhook">CrossTrade Bridge</button>
+      </div>
+
+      <form id="tvForm" autocomplete="off">
+        <div class="form-grid">
+          <div class="field"><label for="tvLabel">Connection Label</label><input id="tvLabel" maxlength="80"></div>
+          <div class="field"><label for="tvEnv">Environment</label>
+            <select id="tvEnv"><option value="demo">Demo (recommended)</option><option value="live">Live (locked)</option></select>
+          </div>
+          <div class="field tv-api"><label for="tvUser">Tradovate Username (not secret)</label><input id="tvUser" maxlength="80"></div>
+          <div class="field tv-api"><label for="tvAppId">App ID (optional)</label><input id="tvAppId" maxlength="80"></div>
+          <div class="field tv-api"><label for="tvCid">API CID (optional if set in Render)</label><input id="tvCid" inputmode="numeric" maxlength="20"></div>
+          <div class="field tv-api"><label for="tvDevice">Device ID (optional)</label><input id="tvDevice" maxlength="80"></div>
+          <div class="field tv-ct" style="display:none"><label for="tvCtUrl">CrossTrade Webhook URL (non-secret)</label><input id="tvCtUrl" maxlength="300" placeholder="https://app.crosstrade.io/..."></div>
+          <div class="field"><label for="tvAcct">Selected Tradovate Account</label><select id="tvAcct"><option value="">— none selected —</option></select></div>
+        </div>
+        <div class="env-flags" id="tvEnvFlags"></div>
+        <div class="module-msg" id="tvMsg"></div>
+        <div class="btn-row">
+          <button type="submit" class="btn-primary" id="tvSaveBtn">Save Connection Settings</button>
+          <button type="button" id="tvTestBtn">Test Connection</button>
+          <span class="hint" id="tvLastTest"></span>
+        </div>
+      </form>
+
+      <details class="howto">
+        <summary>How to Connect When Ready</summary>
+        <ol>
+          <li>Unlock <strong>Admin</strong> and save the non-secret settings above (keep Environment = Demo).</li>
+          <li>In <strong>Render → your service → Environment</strong>, add: <code>TRADOVATE_USERNAME</code>, <code>TRADOVATE_PASSWORD</code>, <code>TRADOVATE_CID</code>, <code>TRADOVATE_SECRET</code> (and optionally <code>TRADOVATE_APP_ID</code>). For the CrossTrade bridge add <code>CROSSTRADE_API_KEY</code>.</li>
+          <li>Click <strong>Test Connection</strong>. The discovered Tradovate accounts appear in the selector above.</li>
+          <li>Live trading stays locked unless <code>ALLOW_LIVE_EXECUTION=true</code> is set <em>and</em> you explicitly approve going live.</li>
+        </ol>
+        <p class="hint">Passwords and API secrets are never typed into or stored by this dashboard — only in Render environment variables.</p>
+      </details>
+    </div>
+
+    <!-- Multi-Account Trade Copier -->
+    <div class="card module-card" id="copierCard">
+      <div class="card-head">
+        <h3 class="card-title">Multi-Account Trade Copier</h3>
+        <span class="badge b-green">PAPER PLAN · NO LIVE COPYING</span>
+      </div>
+      <div id="copierBody"><div class="empty-state">Loading copier setup…</div></div>
+      <details class="howto" open>
+        <summary>Go-Live Checklist</summary>
+        <ol>
+          <li>Prove V3c in paper trading on this dashboard.</li>
+          <li>Connect your Tradovate prop accounts in the Tradovate Connection Module above.</li>
+          <li>Choose the copier: <strong>Built-In Engine Copier ($0/mo)</strong> is the default. Set each account's daily loss limit and contract cap.</li>
+          <li>Run a 1-contract sim test on each account before enabling evals — and only after you approve going live.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="safety-note vault-note">
+      <strong>Prop Firm Rules &amp; Restrictions:</strong> Each account below shows its rules. <em>Logins stay in your private Grok Bot Vault — never stored in this dashboard. Click Request Portal Sync, then tell Day Trader in chat to pull your live account rules.</em>
     </div>
 
     <div class="accounts-grid" id="accountsGrid"></div>
@@ -1131,6 +1238,8 @@
     }
 
     renderAccounts(data);
+    renderTradovate(data);
+    renderCopier(data);
   }
 
   function renderAccounts(data) {
@@ -1181,6 +1290,7 @@
         '</div>' +
         (a.external_account_id ? '<div class="acc-notes">Account ID: <strong class="num">' + esc(a.external_account_id) + '</strong></div>' : '') +
         (a.notes ? '<div class="acc-notes">' + esc(a.notes) + '</div>' : '') +
+        rulesHtml(a) +
         (unlocked ? (
           '<div class="acc-actions">' +
             '<button type="button" class="btn-sm" data-edit="' + a.id + '">Edit</button>' +
@@ -1338,6 +1448,9 @@
     const btn = e.target.closest("button");
     if (!btn || !lastData) return;
     const accounts = lastData.prop_accounts || [];
+    if (btn.dataset.pull) return rulesAction("pull", btn.dataset.pull);
+    if (btn.dataset.pullweb) return rulesAction("web", btn.dataset.pullweb);
+    if (btn.dataset.portal) return rulesAction("portal", btn.dataset.portal);
     if (btn.dataset.edit) {
       const a = accounts.find(x => String(x.id) === btn.dataset.edit);
       if (a) {
@@ -1372,6 +1485,294 @@
     }
     $("refreshCountdown").textContent = countdown + "s";
   }, 1000);
+
+
+  // =====================================================================
+  // Tradovate Connection Module, Multi-Account Trade Copier, Prop Firm Rules
+  // =====================================================================
+  let tvMethod = "tradovate_api";
+  let tvDirty = false;
+  let tvFilled = false;
+  let copierDirty = false;
+  let catalogPlans = null;
+
+  const SYNC_LABELS = {
+    not_synced: ["Not Synced", "b-gray"],
+    catalog_matched: ["Rulebook Match", "b-blue"],
+    web_verified: ["Checked Public Page", "b-blue"],
+    portal_sync_requested: ["Portal Sync Requested", "b-amber"],
+    portal_synced: ["Portal Synced", "b-green"],
+  };
+  const PROVIDERS = {
+    builtin_engine: { label: "Built-In Engine Copier ($0/mo)", tag: "Default · Free" },
+    tradovate_group: { label: "Tradovate Group Trade (Free, Same Login)", tag: "Free" },
+    tradesyncer: { label: "Tradesyncer (Optional Paid Copier)", tag: "Paid subscription" },
+  };
+
+  function money0(n) {
+    if (n === null || n === undefined || n === "") return "—";
+    return "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  }
+
+  // ------------------------------------------------ Tradovate
+  function setTvMethod(m) {
+    tvMethod = m;
+    document.querySelectorAll("[data-tvmethod]").forEach(b => b.classList.toggle("active", b.dataset.tvmethod === m));
+    document.querySelectorAll(".tv-api").forEach(el => el.style.display = m === "tradovate_api" ? "" : "none");
+    document.querySelectorAll(".tv-ct").forEach(el => el.style.display = m === "crosstrade_webhook" ? "" : "none");
+  }
+
+  function renderTradovate(data) {
+    const tv = data.tradovate_connection;
+    if (!tv) return;
+    const unlocked = Boolean(getAdminToken());
+    const pill = $("tvStatusPill");
+    pill.textContent = tv.status_pill;
+    pill.className = "badge " + (tv.status_pill === "Demo Connected" ? "b-green" : tv.status_pill === "Live Locked" ? "b-amber" : tv.status === "failed" ? "b-red" : "b-gray");
+    $("tvEnvBadge").textContent = String(tv.environment || "demo").toUpperCase() + (tv.environment === "live" && !tv.allow_live_execution ? " · LOCKED" : "");
+    if (!tvDirty || !tvFilled) {
+      $("tvLabel").value = tv.label || "";
+      $("tvEnv").value = tv.environment || "demo";
+      $("tvUser").value = tv.username || "";
+      $("tvAppId").value = tv.app_id || "";
+      $("tvCid").value = tv.cid || "";
+      $("tvDevice").value = tv.device_id || "";
+      $("tvCtUrl").value = tv.crosstrade_webhook_url || "";
+      setTvMethod(tv.connection_method || "tradovate_api");
+      tvFilled = true;
+    }
+    const sel = $("tvAcct");
+    const cur = sel.value || (tv.account_id ? String(tv.account_id) : "");
+    const accts = tv.discovered_accounts || [];
+    sel.innerHTML = '<option value="">— none selected —</option>' + accts.map(a =>
+      '<option value="' + esc(a.id) + '" data-spec="' + esc(a.name) + '">' + esc(a.name) + (a.account_type ? " (" + esc(a.account_type) + ")" : "") + (a.active === false ? " · inactive" : "") + "</option>").join("");
+    if (cur && !accts.some(a => String(a.id) === cur) && tv.account_id) {
+      sel.innerHTML += '<option value="' + esc(tv.account_id) + '">' + esc(tv.account_spec || tv.account_id) + "</option>";
+    }
+    sel.value = cur;
+    const flags = tv.env_configured || {};
+    $("tvEnvFlags").innerHTML = Object.keys(flags).map(k =>
+      '<span class="badge ' + (flags[k] ? "b-green" : "b-gray") + '">' + esc(k) + ": " + (flags[k] ? "set" : "not set") + "</span>").join("") +
+      '<span class="badge ' + (tv.allow_live_execution ? "b-amber" : "b-green") + '">Live execution: ' + (tv.allow_live_execution ? "unlocked" : "locked") + "</span>";
+    if (!$("tvMsg").dataset.sticky) $("tvMsg").textContent = tv.last_test_message || "";
+    $("tvLastTest").textContent = tv.last_tested_at ? "Last tested: " + fmtEt(tv.last_tested_at) + " ET" : "Not tested yet";
+    ["tvLabel", "tvEnv", "tvUser", "tvAppId", "tvCid", "tvDevice", "tvCtUrl", "tvAcct"].forEach(id => { $(id).disabled = !unlocked; });
+    $("tvSaveBtn").disabled = !unlocked;
+    $("tvTestBtn").disabled = !unlocked;
+    $("tvSaveBtn").textContent = unlocked ? "Save Connection Settings" : "Unlock Admin to Edit";
+  }
+
+  async function saveTradovate(silent) {
+    const sel = $("tvAcct");
+    const opt = sel.options[sel.selectedIndex];
+    const payload = {
+      label: $("tvLabel").value.trim() || "Tradovate",
+      connection_method: tvMethod,
+      environment: $("tvEnv").value,
+      username: $("tvUser").value.trim(),
+      app_id: $("tvAppId").value.trim(),
+      cid: $("tvCid").value.trim(),
+      device_id: $("tvDevice").value.trim(),
+      crosstrade_webhook_url: $("tvCtUrl").value.trim(),
+      account_id: sel.value || "",
+      account_spec: sel.value && opt ? (opt.dataset.spec || opt.textContent) : "",
+    };
+    const res = await adminFetch("/api/connections/tradovate", { method: "POST", body: JSON.stringify(payload) });
+    tvDirty = false;
+    if (!silent) toast("Connection settings saved");
+    return res;
+  }
+
+  document.querySelectorAll("[data-tvmethod]").forEach(b => b.addEventListener("click", () => {
+    if (!getAdminToken()) { openAdminModal(); return; }
+    setTvMethod(b.dataset.tvmethod); tvDirty = true;
+  }));
+  $("tvForm").addEventListener("input", () => { tvDirty = true; });
+  $("tvForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await saveTradovate(false); $("tvMsg").dataset.sticky = ""; await fetchDashboard(); }
+    catch (err) { toast(err.message); }
+  });
+  $("tvTestBtn").addEventListener("click", async () => {
+    const btn = $("tvTestBtn");
+    btn.disabled = true; btn.textContent = "Testing…";
+    try {
+      if (tvDirty) await saveTradovate(true);
+      const res = await adminFetch("/api/connections/tradovate/test", { method: "POST" });
+      let msg = res.message || "";
+      if (res.missing_env && res.missing_env.length) msg += " Needed: " + res.missing_env.join(", ") + ".";
+      $("tvMsg").textContent = msg;
+      $("tvMsg").dataset.sticky = "1";
+      toast(res.ok ? "Connection test OK" : "Connection not ready");
+      await fetchDashboard();
+    } catch (err) { toast(err.message); }
+    finally { btn.disabled = !getAdminToken(); btn.textContent = "Test Connection"; }
+  });
+
+  // ------------------------------------------------ Copier
+  function flowHtml(provider, followers) {
+    const names = followers.length ? followers.map(f => esc(f.account_label)).join(", ") : "Follower accounts";
+    let steps;
+    if (provider === "tradovate_group") {
+      steps = [["TradingView (V3c MNQ)", "Signal alert"], ["Day Trader Engine", "Risk checks · paper-only"],
+               ["Tradovate Lead Order", "One Tradovate login"], ["Tradovate Group Trade", "Built-in free group"], ["Group Accounts", names]];
+    } else if (provider === "tradesyncer") {
+      steps = [["TradingView (V3c MNQ)", "Signal alert"], ["Day Trader Engine", "Risk checks · paper-only"],
+               ["Lead Account (Tradovate)", "Receives the trade"], ["Tradesyncer Cockpit", "Paid copier (optional)"], ["Follower Accounts", names]];
+    } else {
+      steps = [["TradingView (V3c MNQ)", "Signal alert"], ["Day Trader Engine", "Per-account risk checks: daily loss limit & EOD drawdown buffer"],
+               ["Simultaneous Tradovate Orders", "Fan-out to each enabled account"], ["Accounts", names]];
+    }
+    return '<div class="flow">' + steps.map((s, i) =>
+      (i ? '<div class="flow-arrow">→</div>' : "") + '<div class="flow-step"><strong>' + s[0] + "</strong><span>" + s[1] + "</span></div>").join("") + "</div>";
+  }
+
+  function renderCopier(data) {
+    if (copierDirty) return;
+    const unlocked = Boolean(getAdminToken());
+    const groups = data.tradesyncer || [];
+    if (!groups.length) {
+      $("copierBody").innerHTML = '<div class="empty-state">No copy-trading group yet.</div>';
+      return;
+    }
+    $("copierBody").innerHTML = groups.map(g => {
+      const prov = g.copier_provider || "builtin_engine";
+      const followers = g.followers || [];
+      const dis = unlocked ? "" : "disabled";
+      const opts = Object.keys(PROVIDERS).map(k => '<option value="' + k + '"' + (k === prov ? " selected" : "") + ">" + esc(PROVIDERS[k].label) + "</option>").join("");
+      const modes = [["exact_1x", "Exact 1x"], ["multiplier", "Multiplier per account"], ["fixed_contracts", "Fixed contracts"]];
+      return '<div class="copier-group" data-group="' + g.id + '">' +
+        '<div class="card-head"><div><strong>' + esc(g.name) + '</strong><div class="acc-label">' + esc(PROVIDERS[prov] ? PROVIDERS[prov].label : prov) + "</div></div>" +
+          '<span class="badge ' + (g.status === "active_paper" ? "b-green" : g.status === "paused" ? "b-amber" : "b-gray") + '">' + esc(String(g.status).replace("_", " ")) + "</span></div>" +
+        '<div class="seg" role="group" aria-label="Copier mode">' + Object.keys(PROVIDERS).map(k =>
+          '<button type="button" class="seg-btn' + (k === prov ? " active" : "") + '" data-provider="' + k + '" data-gid="' + g.id + '"' + dis + ">" + esc(PROVIDERS[k].label) + "</button>").join("") + "</div>" +
+        flowHtml(prov, followers) +
+        '<div class="form-grid">' +
+          '<div class="field"><label>Lead Account</label><input data-gf="lead_label" value="' + esc(g.lead_label || "") + '" ' + dis + "></div>" +
+          '<div class="field"><label>Copy Mode</label><select data-gf="copy_mode" ' + dis + ">" + modes.map(m => '<option value="' + m[0] + '"' + (g.copy_mode === m[0] ? " selected" : "") + ">" + m[1] + "</option>").join("") + "</select></div>" +
+          '<div class="field"><label>Status</label><select data-gf="status" ' + dis + ">" + [["planned", "Planned"], ["ready", "Ready"], ["active_paper", "Active (paper)"], ["paused", "Paused"]].map(m => '<option value="' + m[0] + '"' + (g.status === m[0] ? " selected" : "") + ">" + m[1] + "</option>").join("") + "</select></div>" +
+          '<div class="field"><label>Daily Stop Sync</label><select data-gf="sync_daily_stop" ' + dis + '><option value="1"' + (g.sync_daily_stop ? " selected" : "") + '>On — stop all accounts at daily stop</option><option value="0"' + (!g.sync_daily_stop ? " selected" : "") + ">Off</option></select></div>" +
+          '<div class="field"><label>Auto-Flatten Followers</label><select data-gf="auto_flatten_followers" ' + dis + '><option value="1"' + (g.auto_flatten_followers ? " selected" : "") + '>On — flatten followers with lead</option><option value="0"' + (!g.auto_flatten_followers ? " selected" : "") + ">Off</option></select></div>" +
+          (prov === "tradesyncer" ? '<div class="field"><label>Tradesyncer Cockpit Link (optional)</label><input data-gf="cockpit_url" value="' + esc(g.cockpit_url || "") + '" placeholder="https://..." ' + dis + "></div>" : "") +
+        "</div>" +
+        (unlocked ? '<div class="btn-row"><button type="button" class="btn-sm btn-primary" data-gsave="' + g.id + '">Save Copier Settings</button></div>' : '<p class="hint">Unlock Admin to change copier settings.</p>') +
+        '<h4 style="margin:14px 0 4px;font-size:13px">Follower Accounts</h4>' +
+        '<div class="follower-row" style="color:var(--dim);font-size:11px;text-transform:uppercase"><span>Account</span><span>Multiplier</span><span>Max Contracts</span><span>Status</span><span></span></div>' +
+        (followers.length ? followers.map(f =>
+          '<div class="follower-row" data-fid="' + f.id + '">' +
+            '<span><span class="badge b-blue">' + esc(f.firm_name || "Account") + "</span> " + esc(f.account_label) + (f.enabled ? "" : ' <span class="badge b-gray">disabled</span>') + "</span>" +
+            '<span><input type="number" step="0.1" min="0.1" data-ff="contract_multiplier" value="' + esc(f.contract_multiplier) + '" ' + dis + ' style="width:80px"></span>' +
+            '<span><input type="number" min="1" data-ff="max_contracts" value="' + esc(f.max_contracts) + '" ' + dis + ' style="width:70px"></span>' +
+            '<span class="badge ' + (f.status === "linked" ? "b-green" : f.status === "paused" ? "b-amber" : "b-gray") + '">' + esc(f.status) + "</span>" +
+            "<span>" + (unlocked ? '<button type="button" class="btn-sm" data-fsave="' + f.id + '">Save</button> <button type="button" class="btn-sm" data-ftoggle="' + f.id + '" data-en="' + (f.enabled ? "0" : "1") + '">' + (f.enabled ? "Disable" : "Enable") + '</button> <button type="button" class="btn-sm btn-danger" data-fdel="' + f.id + '">Remove</button>' : "") + "</span>" +
+          "</div>").join("") : '<div class="empty-state">No follower accounts.</div>') +
+        (unlocked ? '<div class="btn-row follower-add" data-gid="' + g.id + '">' +
+          '<input placeholder="Firm (e.g. Apex Trader Funding)" data-nf="firm_name" style="max-width:220px">' +
+          '<input placeholder="Account label" data-nf="account_label" style="max-width:200px">' +
+          '<button type="button" class="btn-sm btn-primary" data-fadd="' + g.id + '">+ Add Follower</button></div>' : "") +
+        (g.notes ? '<p class="hint" style="margin-top:8px">' + esc(g.notes) + "</p>" : "") +
+      "</div>";
+    }).join("");
+  }
+
+  $("copierBody").addEventListener("input", () => { copierDirty = true; });
+  $("copierBody").addEventListener("change", () => { copierDirty = true; });
+  $("copierBody").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    try {
+      if (btn.dataset.provider) {
+        if (!getAdminToken()) { openAdminModal(); return; }
+        copierDirty = false;
+        await adminFetch("/api/tradesyncer/groups/" + btn.dataset.gid, { method: "PATCH", body: JSON.stringify({ copier_provider: btn.dataset.provider }) });
+        toast("Copier set to " + PROVIDERS[btn.dataset.provider].label);
+        await fetchDashboard();
+      } else if (btn.dataset.gsave) {
+        const box = btn.closest(".copier-group");
+        const payload = {};
+        box.querySelectorAll("[data-gf]").forEach(el => {
+          const k = el.dataset.gf;
+          payload[k] = (k === "sync_daily_stop" || k === "auto_flatten_followers") ? el.value === "1" : el.value.trim();
+        });
+        await adminFetch("/api/tradesyncer/groups/" + btn.dataset.gsave, { method: "PATCH", body: JSON.stringify(payload) });
+        copierDirty = false; toast("Copier settings saved"); await fetchDashboard();
+      } else if (btn.dataset.fsave) {
+        const row = btn.closest(".follower-row");
+        const payload = {};
+        row.querySelectorAll("[data-ff]").forEach(el => { payload[el.dataset.ff] = el.dataset.ff === "max_contracts" ? parseInt(el.value, 10) : Number(el.value); });
+        await adminFetch("/api/tradesyncer/followers/" + btn.dataset.fsave, { method: "PATCH", body: JSON.stringify(payload) });
+        copierDirty = false; toast("Follower saved"); await fetchDashboard();
+      } else if (btn.dataset.ftoggle) {
+        await adminFetch("/api/tradesyncer/followers/" + btn.dataset.ftoggle, { method: "PATCH", body: JSON.stringify({ enabled: btn.dataset.en === "1" }) });
+        copierDirty = false; await fetchDashboard();
+      } else if (btn.dataset.fdel) {
+        if (!confirm("Remove this follower account from the copier?")) return;
+        await adminFetch("/api/tradesyncer/followers/" + btn.dataset.fdel, { method: "DELETE" });
+        copierDirty = false; toast("Follower removed"); await fetchDashboard();
+      } else if (btn.dataset.fadd) {
+        const box = btn.closest(".follower-add");
+        const label = box.querySelector('[data-nf="account_label"]').value.trim();
+        if (!label) { toast("Enter an account label"); return; }
+        await adminFetch("/api/tradesyncer/followers", { method: "POST", body: JSON.stringify({
+          group_id: Number(btn.dataset.fadd), firm_name: box.querySelector('[data-nf="firm_name"]').value.trim(),
+          account_label: label, contract_multiplier: 1.0, max_contracts: 3, enabled: true, status: "planned" }) });
+        copierDirty = false; toast("Follower added"); await fetchDashboard();
+      }
+    } catch (err) { toast(err.message); }
+  });
+
+  // ------------------------------------------------ Rules & restrictions
+  function rulesHtml(a) {
+    const r = a.rules || { sync_status: "not_synced" };
+    const unlocked = Boolean(getAdminToken());
+    const st = SYNC_LABELS[r.sync_status] || SYNC_LABELS.not_synced;
+    const contracts = [r.max_contracts_mini ? r.max_contracts_mini + " minis" : "", r.max_contracts_micro ? r.max_contracts_micro + " micros" : ""].filter(Boolean).join(" / ") || "—";
+    const cell = (label, val, wide) => '<div' + (wide ? ' class="wide"' : "") + "><span>" + label + "</span><strong>" + (val === null || val === undefined || val === "" ? "—" : esc(val)) + "</strong></div>";
+    const synced = r.sync_status && r.sync_status !== "not_synced";
+    return '<div class="rules-box">' +
+      '<div class="rules-head"><span>Rules &amp; Restrictions</span><span class="badge ' + st[1] + '">' + st[0] + "</span></div>" +
+      (synced || r.profit_target ? '<div class="rules-grid">' +
+        cell("Phase", r.phase) +
+        cell("Profit Target", r.profit_target !== null && r.profit_target !== undefined ? money0(r.profit_target) : "") +
+        cell("Max Drawdown", (r.max_drawdown !== null && r.max_drawdown !== undefined ? money0(r.max_drawdown) : "—") + (r.drawdown_type ? " · " + r.drawdown_type : "")) +
+        cell("Daily Loss Limit", r.daily_loss_limit === null || r.daily_loss_limit === undefined ? "" : (Number(r.daily_loss_limit) === 0 ? "None" : money0(r.daily_loss_limit))) +
+        cell("Max Contracts", contracts) +
+        cell("Min Trading Days", r.min_trading_days) +
+        cell("Consistency Rule", r.consistency_rule, true) +
+        cell("News Trading", r.news_trading_rule) +
+        cell("Overnight Holding", r.overnight_holding_rule) +
+        cell("Automation / Copy Trading", r.automation_copy_rule, true) +
+        cell("Payout Rules", r.payout_rules, true) +
+        (r.portal_balance !== null && r.portal_balance !== undefined ? cell("Portal Balance", money0(r.portal_balance)) : "") +
+        (r.portal_drawdown_floor !== null && r.portal_drawdown_floor !== undefined ? cell("Portal Drawdown Floor", money0(r.portal_drawdown_floor)) : "") +
+        (r.raw_restrictions_notes ? cell("Notes", r.raw_restrictions_notes, true) : "") +
+      "</div>" : '<div class="hint">No rules pulled yet. Click "Pull Firm Rules" to match the built-in rulebook.</div>') +
+      (r.last_synced_at ? '<div class="hint" style="margin-top:6px">Last synced: ' + esc(fmtEt(r.last_synced_at)) + " ET" + (r.rules_source_url ? ' · <a href="' + esc(r.rules_source_url) + '" target="_blank" rel="noopener" style="color:#60a5fa">source</a>' : "") + "</div>" : "") +
+      (unlocked ? '<div class="acc-actions" style="border-top:none;padding-top:6px">' +
+        '<button type="button" class="btn-sm" data-pull="' + a.id + '">Pull Firm Rules</button>' +
+        '<button type="button" class="btn-sm" data-pullweb="' + a.id + '">Pull + Check Public Page</button>' +
+        '<button type="button" class="btn-sm" data-portal="' + a.id + '">Request Portal Sync</button>' +
+      "</div>" : "") +
+    "</div>";
+  }
+
+  async function rulesAction(kind, id) {
+    try {
+      if (kind === "portal") {
+        const url = prompt("Prop firm portal URL (optional, https://...). Do NOT enter passwords here — logins stay in your private Grok Bot Vault.", "") ;
+        if (url === null) return;
+        const num = prompt("Account number / label (optional, not a password):", "");
+        if (num === null) return;
+        const res = await adminFetch("/api/accounts/" + id + "/request-portal-sync", { method: "POST", body: JSON.stringify({ portal_url: url.trim(), account_number: num.trim() }) });
+        alert(res.message);
+      } else {
+        const body = kind === "web" ? { fetch_url: true } : {};
+        const res = await adminFetch("/api/accounts/" + id + "/pull-rules", { method: "POST", body: JSON.stringify(body) });
+        toast((res.messages || []).join(" "));
+      }
+      await fetchDashboard();
+    } catch (err) { toast(err.message); }
+  }
 
   syncAdminUi();
   fetchDashboard();
